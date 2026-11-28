@@ -4,13 +4,13 @@
 //   up and a second click puts it down.
 //   Phone: drag it with a finger (1.5.0), or tap a thing (it is held) and tap a cell to put it; 回す turns it. The buttons under the grid use, equip, combine or store it.
 import * as THREE from 'three';
-import { CATALOG, BAGS, STORE, fits, findPlace, dims, comboOf } from './case-data.js';
+import { CATALOG, BAGS, STORE, fits, findPlace, dims, comboOf, bagSize } from './case-data.js';
 
 let UID = 1;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export function installCase(ext, G) {
-  const C = G.case = { bag: 'doctor', items: [], store: [], held: null, sel: null };
+  const C = G.case = { bag: 'doctor', items: [], store: [], held: null, sel: null, pending: [], fresh: new Set() };
   const bagDim = () => BAGS[C.bag];
   const make = (id, n = 1, o = {}) => ({ uid: UID++, id, n, x: 0, y: 0, rot: 0, ...(CATALOG[id].gun ? { loaded: 0 } : {}), ...o });
   const stackOf = (id) => CATALOG[id].stack || 1;
@@ -40,9 +40,10 @@ export function installCase(ext, G) {
 
   /** a box or a person gives several things: what does not fit is left on the floor in front of the player as loot */
   C.give = (list, where = '') => {
-    const got = [], left = [];
-    for (const [id, n, o] of list) { const r = C.add(id, n, o || {}); if (n - r > 0) got.push(`${CATALOG[id].name}${n - r > 1 ? `×${n - r}` : ''}`); if (r > 0) left.push([id, r, o]); }
+    const got = [], left = [], before = new Set(C.items.map((i) => i.uid));
+    for (const [id, n, o] of list) { if (CATALOG[id] && CATALOG[id].kind === 'bag') { C.takeBag(id); continue; } const r = C.add(id, n, o || {}); if (n - r > 0) got.push(`${CATALOG[id].name}${n - r > 1 ? `×${n - r}` : ''}`); if (r > 0) left.push([id, r, o]); }
     if (got.length && ctx) ctx.ui.toast(`入手：${esc(got.join('、'))}`);
+    if (ctx && C.sortOn()) { C.afterPick(before, left); return { got, left }; }
     if (left.length && ctx) {
       const p = ctx.camera.position, f = new THREE.Vector3(); ctx.camera.getWorldDirection(f); f.y = 0; f.normalize();
       left.forEach(([id, n, o], i) => dropLoot({ id: `drop-${UID++}`, item: id, n, o, x: p.x + f.x * 0.8 + (i % 3 - 1) * 0.3, z: p.z + f.z * 0.8, floor: ctx.floor || 0, y: 0.05 }));
@@ -79,6 +80,8 @@ export function installCase(ext, G) {
     W.group.add(g); W.interactables.push(g); lootMeshes.set(def.id, g);
     G.emit && G.emit('loot:placed', { def, mesh: g });
   }
+  // 1.10.0 (2026-11-28 #2 「敵がアイテムを落とす場合も追加」): a thing fallen from a body lies by it, marked like every other pickup (and saved)
+  C.dropAt = (id, item, n, x, z, floor, o = {}) => { if (!ctx || lootMeshes.has(id) || taken.has(id)) return null; dropLoot({ id, item, n, o, x, z, floor: floor || 0, y: 0.05, why: 'body' }); return id; };
   function removeLoot(id) {
     const g = lootMeshes.get(id); if (!g || !ctx) return;
     g.removeFromParent(); const i = ctx.world.interactables.indexOf(g); if (i >= 0) ctx.world.interactables.splice(i, 1); lootMeshes.delete(id);
@@ -147,7 +150,17 @@ export function installCase(ext, G) {
     prompt: (o) => `[E] 拾う：${o.label}`,
     run: (o) => {
       const g = lootMeshes.get(o.id); if (!g) return;
-      const def = g.userData.def, r = C.add(def.item, def.n, def.o || {});
+      const def = g.userData.def;
+      if (CATALOG[def.item].kind === 'bag') { if (C.takeBag(def.item)) { taken.add(def.id); removeLoot(def.id); G.emit && G.emit('loot:taken', { id: def.id, item: def.item }); ctx.save(); } return; }
+      const before = new Set(C.items.map((i) => i.uid)), r = C.add(def.item, def.n, def.o || {});
+      if (C.sortOn() && (r > 0 || C.items.some((i) => !before.has(i.uid)))) {
+        // 1.10.0 #6: picked up; where it went (or that it does not fit) is shown at once, to be moved, turned or made room for
+        ctx.sound && ctx.sound('pickup');
+        taken.add(def.id); removeLoot(def.id);
+        G.emit && G.emit('loot:taken', { id: def.id, item: def.item });
+        C.afterPick(before, r > 0 ? [[def.item, r, def.o]] : []);
+        ctx.save(); return;
+      }
       if (r === def.n) { ctx.ui.say(`ケースに入らない。ケースを開いて（${ctx.isTouch ? '「ケース」' : '[B]'}）、詰め直すか、何かを置いていく。`, 5, { urgent: true }); return; }
       ctx.sound && ctx.sound('pickup');
       ctx.ui.toast(`入手：${esc(CATALOG[def.item].name)}${def.n - r > 1 ? `×${def.n - r}` : ''}`);
@@ -157,6 +170,45 @@ export function installCase(ext, G) {
       ctx.save();
     },
   });
+
+  // ---------------------------------------------------------------- 1.10.0 #6 「物を拾うたびにどこに持つか、手持ちのものの整理を入れて」
+  // After a pickup that takes a new place in the case (a thing on the floor, a box, a person's gift), the case opens on its own: the new
+  // things glow where they went, and they can be dragged elsewhere, turned, or put down; what did not fit waits in a tray under the case
+  // ("入らなかった物") until room is made (drag something out, or ここに置いていく) and it is pressed and put in. これでいい closes it; anything
+  // still in the tray is left at the player's feet. Rounds that only fill a stack already in the case do not open it (a line says where
+  // they went). The game is held while it is open. 設定: 拾うたびに整理する (on by default).
+  C.sortOn = () => G.sortPick !== false;
+  try { if (localStorage.getItem('yakinake.sortPick') === '0') G.sortPick = false; } catch (e) { /* private */ }
+  let pickWait = null;
+  C.afterPick = (before, left) => {
+    for (const it of C.items) if (!before.has(it.uid)) C.fresh.add(it.uid);
+    for (const [id, n, o] of left || []) { let k = n; const max = CATALOG[id].stack || 1; while (k > 0) { const it = make(id, Math.min(max, k), o || {}); C.pending.push(it); k -= it.n; } }
+    if (!C.fresh.size && !C.pending.length) return;
+    if (ctx.wm.isOpen && ctx.wm.current === 'case') { draw(); return; }
+    // after the talk or card that gave it is closed
+    clearInterval(pickWait); let tries = 0;
+    pickWait = setInterval(() => {
+      if (!ctx || !ctx.state.started || ctx.state.ended) { clearInterval(pickWait); return; }
+      if (++tries > 120 || !(ctx.wm.isOpen || ctx.ui.open || (ctx.blocked && ctx.blocked() && !(ctx.wm.isOpen && ctx.wm.current === 'case')))) { clearInterval(pickWait); if (!(ctx.wm.isOpen && ctx.wm.current === 'case')) C.open({ pick: true }); }
+    }, 250);
+  };
+  const leavePending = () => {
+    if (!C.pending.length || !ctx) return;
+    const p = ctx.camera.position, f = new THREE.Vector3(); ctx.camera.getWorldDirection(f); f.y = 0; f.normalize();
+    C.pending.forEach((it, i) => dropLoot({ id: `drop-${UID++}`, item: it.id, n: it.n, o: it.loaded != null ? { loaded: it.loaded } : {}, x: p.x + f.x * 0.8 + (i % 3 - 1) * 0.3, z: p.z + f.z * 0.8, floor: ctx.floor || 0, y: 0.05 }));
+    ctx.ui.say('入らなかった物は、足もとに置いた。かばんを詰め直せば、また拾える。', 5);
+    C.pending = [];
+  };
+  // ---- 1.10.0 #8: a bigger bag
+  C.takeBag = (id) => {
+    const nb = CATALOG[id].bag, cur = C.bag;
+    if (bagSize(nb) <= bagSize(cur)) { ctx && ctx.ui.say(`${CATALOG[id].name}。今の${BAGS[cur].name}のほうが、たくさん入る。置いていく。`, 4); return false; }
+    C.bag = nb; ctx && ctx.sound && ctx.sound('pickup');
+    ctx && ctx.ui.toast(`${BAGS[nb].name}（${BAGS[nb].w}×${BAGS[nb].h}）に持ち替えた。中身はそのまま移した。`);
+    G.emit && G.emit('case:change'); G.emit && G.emit('bag:up', { bag: nb });
+    if (ctx && C.sortOn()) { C.grew = true; if (ctx.wm.isOpen && ctx.wm.current === 'case') draw(); else C.open({ pick: true }); }
+    return true;
+  };
 
   // ---------------------------------------------------------------- the window
   // The grid fills the window: the cell size comes from the room the window has (pictures large when there is room), the chosen
@@ -170,13 +222,23 @@ export function installCase(ext, G) {
     const availW = w - sideW - (sideW ? 18 : 0) - 28;
     // the height left under the window's top, less the help line, the grid's name and the window's own bottom padding
     const top = host ? host.getBoundingClientRect().top : 120;
-    const availH = side() ? innerHeight - top - (short ? 74 : 90) : Math.max(160, (innerHeight - top - 260) * 0.7);
+    // 1.10.0: the window may stop short of the screen's foot (a line in the thought band below it): measure to the window's own limit
+    const wb = host && host.closest('.wm-body'), foot = wb ? Math.min(innerHeight, wb.getBoundingClientRect().bottom + 50) : innerHeight;
+    const availH = side() ? foot - top - (short ? 74 : 90) : Math.max(160, (foot - top - 260) * 0.7);
     return Math.max(22, Math.min(84, Math.floor(Math.min(availW / cols, availH / rows))));
   }
+  // 1.10.0: the window can be shortened after it opens (a line comes into the thought band under it): the grid is fitted again
+  let fitObs = null, fitKey = '';
+  const watchFit = () => {
+    const win = host && host.closest('.wm-win'); if (!win || typeof ResizeObserver === 'undefined') return;
+    if (fitObs) fitObs.disconnect();
+    fitObs = new ResizeObserver(() => { const k = Math.round(win.getBoundingClientRect().height) + ':' + innerHeight; if (k !== fitKey) { fitKey = k; if (host) draw(); } });
+    fitObs.observe(win);
+  };
   C.open = (o = {}) => {
     if (!ctx || ctx.wm.isOpen && ctx.wm.current === 'case') return;
-    C.atStore = !!o.store;
-    ctx.wm.open('case', { title: o.store ? '保管箱とケース' : `ケース（${bagDim().name}）`, size: 'l', render: (el) => { host = el; draw(); requestAnimationFrame(draw); }, onClose: () => { C.held = null; C.sel = null; host = null; G.emit && G.emit('case:change'); } });
+    C.atStore = !!o.store; C.picking = !!o.pick;
+    ctx.wm.open('case', { title: o.store ? '保管箱とケース' : o.pick ? `拾った物をしまう（${bagDim().name}）` : `ケース（${bagDim().name}）`, size: 'l', render: (el) => { host = el; draw(); requestAnimationFrame(draw); watchFit(); }, onClose: () => { if (fitObs) { fitObs.disconnect(); fitObs = null; } if (C.held && C.pending.includes(C.held)) C.held.rot = 0; C.held = null; C.sel = null; host = null; leavePending(); C.fresh.clear(); C.grew = false; C.picking = false; G.emit && G.emit('case:change'); } });
   };
   ext.on('input:key', (k) => {
     if (!ctx || !ctx.state.started) return;
@@ -200,9 +262,9 @@ export function installCase(ext, G) {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) h += `<i class="yk-cell" style="left:${x * cs}px;top:${y * cs}px"></i>`;
     for (const it of list) {
       const [w, hh] = dims(it), c = CATALOG[it.id];
-      const eq = G.equip === it.uid ? ' yk-eq' : '', sel = C.sel && C.sel.uid === it.uid ? ' yk-sel' : '', held = C.held === it ? ' yk-held' : '';
+      const eq = G.equip === it.uid ? ' yk-eq' : '', sel = C.sel && C.sel.uid === it.uid ? ' yk-sel' : '', held = C.held === it ? ' yk-held' : '', fresh = C.fresh.has(it.uid) ? ' yk-new' : '';
       const gun = c.gun ? `<b class="yk-ammo">${it.loaded}/${c.gun.mag}</b>` : it.n > 1 ? `<b class="yk-ammo">×${it.n}</b>` : '';
-      h += `<button class="yk-it yk-k-${c.kind}${eq}${sel}${held}" data-uid="${it.uid}" style="left:${it.x * cs + 2}px;top:${it.y * cs + 2}px;width:${w * cs - 4}px;height:${hh * cs - 4}px;touch-action:none" aria-label="${esc(c.name)}">${iconHtml(it.id, w, hh, cs)}${gun}</button>`;
+      h += `<button class="yk-it yk-k-${c.kind}${eq}${sel}${held}${fresh}" data-uid="${it.uid}" style="left:${it.x * cs + 2}px;top:${it.y * cs + 2}px;width:${w * cs - 4}px;height:${hh * cs - 4}px;touch-action:none" aria-label="${esc(c.name)}">${iconHtml(it.id, w, hh, cs)}${gun}</button>`;
     }
     return h + '<div class="yk-ghost" hidden></div></div>';
   }
@@ -210,9 +272,12 @@ export function installCase(ext, G) {
   function draw() {
     if (!host) return;
     const B = bagDim(), sel = C.held || C.sel, c = sel && CATALOG[sel.id];
-    cs = C.atStore ? cellSize(B.w + STORE.w + 1, Math.max(B.h, STORE.h) + 0.6) : cellSize(B.w, B.h + 0.5);
+    // 1.10.0 #6: room left for これでいい and the tray of what did not fit (the tray in view without scrolling)
+    const extraRows = (C.picking || C.pending.length ? 0.8 : 0) + (C.pending.length ? 2.4 : 0);
+    cs = C.atStore ? cellSize(B.w + STORE.w + 1, Math.max(B.h, STORE.h) + 0.6 + extraRows) : cellSize(B.w, B.h + 0.5 + extraRows);
     const partner = sel && C.items.find((o) => o !== sel && comboOf(o.id, sel.id));
-    const acts = sel ? [
+    const pendSel = sel && C.pending.includes(sel);
+    const acts = pendSel ? '<button data-act="drop">ここに置いていく</button>' : sel ? [
       c.kind === 'weapon' ? `<button data-act="equip" class="${G.equip === sel.uid ? 'on' : ''}">${G.equip === sel.uid ? '構えている' : '構える'}</button>` : '',
       c.kind === 'med' ? '<button data-act="use">使う</button>' : '',
       partner ? `<button data-act="combo">${esc(CATALOG[partner.id].name)}と組み合わせる</button>` : '',
@@ -220,21 +285,28 @@ export function installCase(ext, G) {
     ].join('') : '';
     const [sw, sh] = sel ? dims({ ...sel, rot: 0 }) : [1, 1];
     const big = sel ? Math.min(side() ? 64 : 48, Math.floor((side() ? 230 : 300) / Math.max(sw, sh))) : 0;
-    const help = C.held ? `「${esc(CATALOG[C.held.id].name)}」を持っている。置きたい所を押す。` : (C.atStore ? '物は、ドラッグでケースと保管箱のあいだを動かせる。押して持ち上げ、置きたい所を押してもよい。' : '物は、ドラッグで動かせる。押して持ち上げ、置きたい所を押してもよい。');
+    const pend = C.pending.length, heldPend = C.held && C.pending.includes(C.held);
+    const help = heldPend ? `「${esc(CATALOG[C.held.id].name)}」を入れる所を押す。${ctx.isTouch ? '' : '回すなら [R]。'}入らない時は、ほかの物を動かすか、置いていく。`
+      : pend ? `<b>入りきらない物がある。</b>何かを動かすか「ここに置いていく」で場所を空けて、下の物を押してから、入れる所を押す。`
+      : C.picking && C.grew ? `<b>${esc(bagDim().name)}に持ち替えた（${bagDim().w}×${bagDim().h}）。</b>中身は、そのまま移した。`
+      : C.picking && C.fresh.size ? '<b>拾った物は、光っている所に入れた。</b>このままでよければ「これでいい」。動かすならドラッグ（押して、置きたい所を押してもよい）。'
+      : C.held ? `「${esc(CATALOG[C.held.id].name)}」を持っている。置きたい所を押す。` : (C.atStore ? '物は、ドラッグでケースと保管箱のあいだを動かせる。押して持ち上げ、置きたい所を押してもよい。' : '物は、ドラッグで動かせる。押して持ち上げ、置きたい所を押してもよい。');
     const info = sel
       ? `<div class="yk-pic yk-k-${c.kind}" style="width:${sw * big + 8}px;height:${sh * big + 8}px">${iconHtml(sel.id, sw, sh, big)}</div>
           <p class="yk-name"><b>${esc(c.name)}</b><small>${sw}×${sh}${c.gun ? `　弾 ${sel.loaded}/${c.gun.mag}（${esc(CATALOG[c.gun.ammo].name)} 残り ${C.count(c.gun.ammo)}）` : sel.n > 1 ? `　×${sel.n}` : ''}</small></p>
           <p class="yk-desc">${esc(c.desc || '')}</p>`
       : `<p class="yk-name"><b>体力 ${Math.round(G.hp)} / 100</b><small>${G.equip && C.byUid(G.equip) ? `構えている物：${esc(CATALOG[C.byUid(G.equip).id].name)}` : '素手'}</small></p><p class="yk-desc">物を押すと、ここに名前と使い道が出る。</p>`;
     host.innerHTML = `<div class="yk-case${side() ? ' yk-wide' : ''}">
-      <div class="yk-cmain"><p class="yk-help">${help}</p>
+      <div class="yk-cmain"><p class="yk-help">${help}</p>${C.picking || pend ? `<button type="button" class="yk-ok" data-ok="1">${pend ? 'これでいい（残りは置いていく）' : 'これでいい'}</button>` : ''}
         <div class="yk-grids"><div><h4>${esc(B.name)}（${B.w}×${B.h}）</h4>${gridHtml(C.items, B.w, B.h, 'bag')}</div>
-        ${C.atStore ? `<div><h4>保管箱（${STORE.w}×${STORE.h}）</h4>${gridHtml(C.store, STORE.w, STORE.h, 'store')}</div>` : ''}</div></div>
+        ${C.atStore ? `<div><h4>保管箱（${STORE.w}×${STORE.h}）</h4>${gridHtml(C.store, STORE.w, STORE.h, 'store')}</div>` : ''}</div>
+        ${pend ? `<div class="yk-tray"><h4>入らなかった物</h4><div class="yk-tray-row">${C.pending.map((it) => { const [w, h] = dims({ ...it, rot: 0 }), c = CATALOG[it.id]; return `<button type="button" class="yk-it yk-k-${c.kind} yk-pend${C.held === it ? ' yk-held' : ''}" data-uid="${it.uid}" style="position:relative;width:${w * cs - 4}px;height:${h * cs - 4}px;touch-action:none" aria-label="${esc(c.name)}">${iconHtml(it.id, w, h, cs)}${it.n > 1 ? `<b class="yk-ammo">×${it.n}</b>` : ''}</button>`; }).join('')}</div></div>` : ''}</div>
       <div class="yk-cside">${info}
         <div class="yk-acts"><button data-act="rot" class="yk-rot"${sel ? '' : ' disabled'}>回転${ctx.isTouch ? '' : '（R）'}</button>${acts}</div>
       </div>
     </div>`;
-    const listOf = (w) => (w === 'store' ? C.store : C.items);
+    const listOf = (w) => (w === 'store' ? C.store : w === 'tray' ? C.pending : C.items);
+    { const ok = host.querySelector('[data-ok]'); if (ok) ok.onclick = (e) => { e.preventDefault(); ctx.wm.close(); }; }
     const dimOf = (w) => (w === 'store' ? STORE : B);
     const spot = (g, e) => {   // the cells the held thing would take under the pointer
       const r = g.getBoundingClientRect(), [w, h] = dims(C.held), D = dimOf(g.dataset.which);
@@ -257,7 +329,7 @@ export function installCase(ext, G) {
       const p = spot(g, e), L = listOf(g.dataset.which);
       if (!p.ok) { ghost(g, p); ctx.ui.say('そこには入らない。回すか、ほかの物を動かす。', 3, { urgent: true }); return; }
       const from = listOf(C.heldFrom);
-      if (from !== L) { from.splice(from.indexOf(C.held), 1); L.push(C.held); if (L === C.store && G.equip === C.held.uid) G.equip = null; }
+      if (from !== L) { from.splice(from.indexOf(C.held), 1); L.push(C.held); if (L === C.store && G.equip === C.held.uid) G.equip = null; if (from === C.pending) C.fresh.add(C.held.uid); }
       C.held.x = p.cx; C.held.y = p.cy; C.held = null; ctx.sound && ctx.sound('pickup'); G.emit && G.emit('case:change'); draw();
     }
     host.querySelectorAll('.yk-grid').forEach((g) => {
@@ -269,8 +341,8 @@ export function installCase(ext, G) {
     // under it (red where it does not fit), and letting go puts it there; a tap without moving still picks it up as before.
     host.querySelectorAll('.yk-it').forEach((b) => b.addEventListener('pointerdown', (e) => {
       if (e.button > 0) return;
-      const uid = +b.dataset.uid, it = C.items.find((i) => i.uid === uid) || C.store.find((i) => i.uid === uid); if (!it || (C.held && C.held !== it)) return;
-      const x0 = e.clientX, y0 = e.clientY, from = b.closest('.yk-grid').dataset.which, r0 = b.getBoundingClientRect();
+      const uid = +b.dataset.uid, it = C.items.find((i) => i.uid === uid) || C.store.find((i) => i.uid === uid) || C.pending.find((i) => i.uid === uid); if (!it || (C.held && C.held !== it)) return;
+      const x0 = e.clientX, y0 = e.clientY, from = b.closest('.yk-grid') ? b.closest('.yk-grid').dataset.which : 'tray', r0 = b.getBoundingClientRect();
       let drag = null;
       const gridAt = (ev) => { const el = document.elementFromPoint(ev.clientX, ev.clientY); return el && el.closest ? el.closest('.yk-grid') : null; };
       const move = (ev) => {
@@ -296,14 +368,15 @@ export function installCase(ext, G) {
     }));
     host.querySelectorAll('.yk-it').forEach((b) => b.addEventListener('click', (e) => {
       e.stopPropagation(); if (swallow) return;
-      const uid = +b.dataset.uid, it = C.items.find((i) => i.uid === uid) || C.store.find((i) => i.uid === uid);
-      if (C.held && C.held !== it) { tryPlaceOn(b.closest('.yk-grid'), e); return; }
+      const uid = +b.dataset.uid, it = C.items.find((i) => i.uid === uid) || C.store.find((i) => i.uid === uid) || C.pending.find((i) => i.uid === uid);
+      const grid = b.closest('.yk-grid');
+      if (C.held && C.held !== it) { if (grid) tryPlaceOn(grid, e); else { C.sel = it; C.held = it; C.heldFrom = 'tray'; draw(); } return; }
       if (C.held === it) { C.held = null; draw(); return; }
-      C.sel = it; C.held = it; C.heldFrom = b.closest('.yk-grid').dataset.which; draw();
+      C.sel = it; C.held = it; C.heldFrom = grid ? grid.dataset.which : 'tray'; draw();
     }));
     host.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', (e) => {
       e.stopPropagation(); const a = b.dataset.act, it = C.held || C.sel; if (!it) return;
-      if (a === 'equip') { if (C.store.includes(it)) return ctx.ui.say('保管箱の中の物は構えられない。', 3); G.equipUid(it.uid); }
+      if (a === 'equip') { if (C.store.includes(it) || C.pending.includes(it)) return ctx.ui.say(C.pending.includes(it) ? 'まず、かばんに入れる。' : '保管箱の中の物は構えられない。', 3); G.equipUid(it.uid); }
       else if (a === 'use') { G.heal(it); }
       else if (a === 'rot') {
         const inStore = C.store.includes(it), L = inStore ? C.store : C.items, D = inStore ? STORE : B;
@@ -321,7 +394,7 @@ export function installCase(ext, G) {
         (toStore ? C.items : C.store).splice((toStore ? C.items : C.store).indexOf(it), 1); Object.assign(it, at); L.push(it); if (toStore && G.equip === it.uid) G.equip = null; C.held = null;
       }
       else if (a === 'drop') {
-        C.items.splice(C.items.indexOf(it), 1); if (G.equip === it.uid) G.equip = null; C.held = null; C.sel = null;
+        const L0 = C.pending.includes(it) ? C.pending : C.items; L0.splice(L0.indexOf(it), 1); C.fresh.delete(it.uid); if (G.equip === it.uid) G.equip = null; C.held = null; C.sel = null;
         const p = ctx.camera.position; dropLoot({ id: `drop-${UID++}`, item: it.id, n: it.n, o: it.loaded != null ? { loaded: it.loaded } : {}, x: p.x, z: p.z, floor: ctx.floor || 0, y: 0.05 });
       }
       G.emit && G.emit('case:change'); draw();
@@ -367,6 +440,10 @@ export function installCase(ext, G) {
         row.querySelectorAll('[data-gore]').forEach((b) => { b.onclick = (e) => { e.preventDefault(); G.setGore(b.dataset.gore); paint(); }; });
       };
       paint(); el.append(row);
+      // 1.10.0 #6: the pickup step can be turned off (then a pickup goes straight into the case, as before)
+      const r2 = document.createElement('div'); r2.className = 'pm-row yk-gore-row';
+      const paint2 = () => { r2.innerHTML = `<span><b>拾うたびに整理する</b><small>物を拾ったら、かばんの中のどこに入れたかを見せ、動かしたり置いていったりできる。</small></span><span class="yk-gore">${[[true, 'する'], [false, 'しない']].map(([v, t]) => `<button type="button" data-sp="${v}" class="${C.sortOn() === v ? 'on' : ''}">${t}</button>`).join('')}</span>`; r2.querySelectorAll('[data-sp]').forEach((b) => { b.onclick = (e) => { e.preventDefault(); G.sortPick = b.dataset.sp === 'true'; try { localStorage.setItem('yakinake.sortPick', G.sortPick ? '1' : '0'); } catch (x) { /* private */ } paint2(); }; }); };
+      paint2(); el.append(r2);
     },
   });
 

@@ -68,6 +68,34 @@ export function installStory(ext, G) {
   const snap = () => { G.cp = { case: G.case.snapshot(), killed: [...G.killed], flags: { ...G.flags } }; };
   ext.on('task:done', () => setTimeout(snap, 0));
   ext.on('game:start', ({ resume }) => { setTimeout(() => { if (!resume || !readLogSave()) writeLogSave(); }, 600); });
+  // 1.10.0 (2026-11-28 #4 「外に出たり大きな事柄の前にはセーブしたほうが良い旨を表示」): before the steps that change everything - out of the
+  // hospital into the street, out of the shopping street, into the tower, out onto the roof - a card says what is ahead and that a death goes
+  // back to the last 当直日誌, with two buttons: go on, or stop and write the log first (where the nearest one is). Not when the log was
+  // written since the last task (nothing would be lost). It waits for a button (no auto-advance).
+  const LOGAT = { H: '当直室', S: '山とキャンプの店', P: '署の休憩室', O: '防災センター' };
+  const AHEAD = {
+    T_SHUTTER: 'シャッターの向こうは、外。病院の中より、ずっと多い。',
+    T_ROPE: '縄の先は、商店街の外。もう、この辺りには戻りにくい。',
+    T_ODOOR: 'ドアの向こうは、ビルの中。暗くて、逃げ道が少ない。',
+    T_FORCE: '扉の先は、屋上。ヘリが来るまで、守り抜くことになる。',
+  };
+  G.saveNudges = [];
+  {
+    ext.on('game:ready', (c) => {
+      c.taskGates.push(async (task) => {
+        const line = AHEAD[task.id]; if (!line || c.testMode) return true;
+        const log = readLogSave(), since = log ? c.state.tasks.filter((t) => !(log.tasks || []).includes(t)).length : c.state.tasks.length;
+        if (log && since === 0) return true;
+        G.saveNudges.push(task.id);
+        const where = LOGAT[G.blockOfRoom ? G.blockOfRoom(c.state.room) : 'H'] || '安全な部屋';
+        const v = await choose('', `${line}
+
+先に、当直日誌に書いておくと安心。死んだら、最後に書いた所からやり直しになる（書いてから終えた作業：${since}）。日誌は、${where}にある。`, [{ id: 'go', label: 'このまま進む', primary: true }, { id: 'log', label: `やめて、先に日誌に書く（${where}）` }]);
+        if (v === 'log') { c.ui.say(`当直日誌は、${where}。書いてから、またここへ。`, 6); return false; }
+        return true;
+      });
+    });
+  }
   ext.registerDeath({
     run: async (c, reason) => {
       const DS = G.manifest.deaths || {}, D = { ...(DS.default || {}), ...(DS[reason] || {}) };
@@ -132,8 +160,8 @@ export function installStory(ext, G) {
   after('T_FUEL', () => G.case.give(BOXES.T_FUEL));
   after('T_SHOKO', () => { ctx.ui.say('写真の奥、ロッカーの前に、誰か立っている。……写っている札は、二十三番。', 6); G.case.give(BOXES.T_SHOKO); });
   ext.registerTask('T_PACK', { run: async () => {
-    G.case.bag = 'pack';
-    ctx.ui.toast('登山リュック（8×5）に持ち替えた'); G.emit('case:change'); return true;
+    if (G.case.bag !== 'frame') { G.case.bag = 'pack'; ctx.ui.toast('登山リュック（8×5）に持ち替えた。中身はそのまま移した。'); G.emit('case:change'); }   // 1.10.0 #8: never back to a smaller one
+    return true;
   } });
 
   // talk tasks

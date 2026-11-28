@@ -1,6 +1,6 @@
 // 1.8.0 (2026-11-27 #3 「攻撃パターンを10個ほど追加」「攻撃は必ず予兆を出して」): the ten attacks a body can have on top of its walk and bite.
 // Every one is told before it lands, three ways at once: a pose (it crouches, draws back an arm, bends over...), a sound of its own, and,
-// the first time the player sees it, a line in the thought band saying what it means and how to get out of the way. A hit during the tell
+// the first time the player sees it, a short alarm in the thought band (1.10.0 #2: only that - what it means is left to the pose and the sound). A hit during the tell
 // stops it (it flinches instead). The game's frame loop (js/ext/zombies.js) asks G.moveTick each frame; while a move runs, the body is in the
 // state 'yk-move' and the kit's state machine leaves it alone. The fast parts are short bursts (a dash 5 m/s for at most a second): the
 // sustained speed stays at the runners' 2.6 m/s (FR-08).
@@ -18,17 +18,12 @@ export function installMoves(ext, G) {
   const sameFloor = (L) => (ctx.floor || 0) === L.floor;
   const snd = (k, L) => G.sfx3d && G.sfx3d(k, L.z.root.position);
   const dmg = (L, k) => Math.round((L.z.stats.damage || 18) * k);
+  // 1.10.0 (2026-11-28 #2 「敵の攻撃の場合に『なにかしてくるぞ』程度にして詳細な説明は避けて」): the first time a move is seen, only a short alarm in
+  // the thought band - what it is and how to get out of the way are left to the pose, the sound and the player. A few words of their own so
+  // the same line is not read ten times.
   const HINT = {
-    dash: '身を低くして、息を吐いた――まっすぐ突っ込んでくる。横へよける。',
-    pounce: 'かがんで、甲高く叫んだ――跳びかかってくる。跳ぶ前に撃つか、下がる。',
-    swipe: '腕を大きく引いた――横に払う。腕が長い。一歩、下がる。',
-    vomit: '体を折って、えずいている――吐きかけてくる。正面から離れる。',
-    ankle: '床の手が、ぴくりと動いた――足首をつかむ。倒れた体の横は、離れて通る。',
-    throw: '物を拾って、振りかぶった――投げてくる。投げた瞬間に横へ動く。',
-    frenzy: '歯を鳴らしている――続けて噛みつく。歯の音が聞こえたら、下がる。',
-    rake: '両腕を高く上げた――爪で引っかく。傷から血が出る（手当てで止まる）。',
-    ambush: '物陰から、湿った息の音がする――待ち伏せている。近づかない。',
-    tackle: '頭を下げて、床を蹴っている――体当たりしてくる。横へよける。',
+    dash: '……来る！', pounce: '何か、してくる……！', swipe: '何か、してくる！', vomit: '……何か、来る！', ankle: '……足もと！',
+    throw: '何か、してくる……！', frenzy: '……まずい、来る！', rake: '何か、してくる！', ambush: '……何か、いる。', tackle: '……来る！',
   };
   const seenMove = new Set();
   const tellOnce = (k, L) => {
@@ -69,10 +64,16 @@ export function installMoves(ext, G) {
       act: (L, dt, M) => { M.t -= dt; if (!M.hit && M.t < 0.25) { M.hit = true; if (flat(L) < 2.35 && facing(L, 1.0)) G.hurt(dmg(L, 1.0), { reason: 'bitten', by: L }); } return M.t > 0; },
     },
     vomit: {
-      can: (L, d) => d < 2.6 && facing(L, 0.6), tell: 0.95, cool: [8, 11],
+      can: (L, d) => d < 3.8 && facing(L, 0.6), tell: 0.95, cool: [8, 11],   // 1.10.0 #3: from further off (was 2.6 m)
       pose: (L) => { L.z.play('stagger', { restart: true }); snd('retch', L); },
-      start: (L, M) => { M.t = 0.9; spew(L); if (flat(L) < 2.8 && facing(L, 0.55)) sick(5); },
-      act: (L, dt, M) => { M.t -= dt; return M.t > 0; },
+      // 1.10.0 (2026-11-28 #3 「物を投げたり吐いてくる攻撃はもっと激しく」): three gouts over a second, each a spray that flies 4 m; each one that
+      // reaches the player (still in front of it, within 4.2 m) sickens and splashes the view. Stepping out of its front still gets away.
+      start: (L, M) => { M.t = 1.1; M.n = 0; M.next = 0; },
+      act: (L, dt, M) => {
+        M.t -= dt; M.next -= dt;
+        if (M.next <= 0 && M.n < 3) { M.n++; M.next = 0.32; spew(L); G.shake && G.shake(0.12, 0.2); if (flat(L) < 4.2 && facing(L, 0.5)) { sick(4 + M.n * 1.5); splash('spew'); G.hurt(Math.round(dmg(L, 0.18)), { reason: 'bitten', soft: true }); } }
+        return M.t > 0;
+      },
     },
     ankle: {
       can: (L, d) => d < 1.7, tell: 0.5, cool: [5, 7],
@@ -83,8 +84,10 @@ export function installMoves(ext, G) {
     throw: {
       can: (L, d) => d > 4.5 && d < 11 && L.same, tell: 1.0, cool: [6, 9],
       pose: (L) => { L.z.play('kneel', { restart: true }); snd('chip', L); },
-      start: (L, M) => { L.z.yaw = yawTo(L); L.z.play('swing', { restart: true }); snd('swing', L); toss(L); M.t = 0.6; },
-      act: (L, dt, M) => { M.t -= dt; return M.t > 0; },
+      // 1.10.0 #3: three things thrown one after another (0.2 s apart), fast (16 m/s), at where the player stood when the arm went back,
+      // a little apart - a step to the side when the arm comes over gets out of all three
+      start: (L, M) => { L.z.yaw = yawTo(L); L.z.play('swing', { restart: true }); snd('swing', L); const p = P(); M.aim = [p.x, p.z]; M.n = 0; M.next = 0; M.t = 0.75; },
+      act: (L, dt, M) => { M.t -= dt; M.next -= dt; if (M.next <= 0 && M.n < 3) { toss(L, M.aim, M.n); M.n++; M.next = 0.2; if (M.n > 1) { L.z.play('swing', { restart: true }); snd('swing', L); } } return M.t > 0; },
     },
     frenzy: {
       can: (L, d) => d < 1.45 && facing(L, 0.9), tell: 0.55, cool: [5, 7],
@@ -137,23 +140,45 @@ export function installMoves(ext, G) {
   G.on('healed', () => { bleedT = 0; });
   ext.on('game:start', () => { bleedT = 0; sickT = 0; dotAcc = 0; for (const o of objs) { o.on = false; o.m.visible = false; } for (const s of spews) { s.on = false; s.m.visible = false; } });   // 1.10.0 #1
   G.bleeding = () => ({ bleed: +bleedT.toFixed(1), sick: +sickT.toFixed(1) });
+  // 1.10.0 #3: the view takes it - a spew splashes the screen green, a thrown thing that hits cracks it white for a moment (less with 揺れを抑える)
+  let splashEl = null;
+  function splash(kind) {
+    if (!splashEl) {
+      splashEl = document.createElement('div'); splashEl.id = 'yk-splash';
+      Object.assign(splashEl.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: '6', opacity: '0', transition: 'opacity 1.4s ease-out' });
+      document.body.appendChild(splashEl);
+    }
+    const calm = ctx.calm ? 0.45 : 1;
+    splashEl.style.background = kind === 'spew'
+      ? 'radial-gradient(circle at 30% 40%, rgba(122,128,40,0.75) 0 9%, transparent 16%), radial-gradient(circle at 68% 58%, rgba(104,110,30,0.7) 0 12%, transparent 20%), radial-gradient(circle at 48% 78%, rgba(140,140,50,0.6) 0 7%, transparent 13%), radial-gradient(ellipse at 50% 50%, transparent 40%, rgba(70,80,20,0.55) 100%)'
+      : 'radial-gradient(ellipse at 50% 45%, rgba(255,250,235,0.55) 0 6%, transparent 30%), radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(40,20,10,0.5) 100%)';
+    splashEl.style.transition = 'none'; splashEl.style.opacity = String(calm);
+    requestAnimationFrame(() => { splashEl.style.transition = `opacity ${kind === 'spew' ? 2.2 : 0.6}s ease-out`; splashEl.style.opacity = '0'; });
+    G.splashes = (G.splashes || 0) + 1;
+  }
+  G.splash = splash;
   const objs = [];
-  function toss(L) {
+  const tossGeo = () => [new THREE.BoxGeometry(0.16, 0.12, 0.2), new THREE.BoxGeometry(0.1, 0.28, 0.1), new THREE.BoxGeometry(0.22, 0.08, 0.14)];
+  let geos = null;
+  function toss(L, aim, i = 0) {
     const p = P(), from = new THREE.Vector3(L.z.pos[0], L.z.root.position.y + 1.5, L.z.pos[2]);
     let o = objs.find((q) => !q.on);
-    if (!o) { if (objs.length >= 4) o = objs[0]; else { const m = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.2), new THREE.MeshStandardMaterial({ color: 0x6d6457, roughness: 0.9 })); m.name = 'yk-thrown'; ctx.scene.add(m); o = { m }; objs.push(o); } }
-    const to = new THREE.Vector3(p.x, p.y - 0.25, p.z), dur = Math.max(0.55, from.distanceTo(to) / 12);
-    Object.assign(o, { on: true, t: 0, dur, from, to, by: L, dmg: dmg(L, 0.8) }); o.m.visible = true; o.m.position.copy(from);
+    if (!geos) geos = tossGeo();
+    if (!o) { if (objs.length >= (ctx.isTouch ? 6 : 9)) o = objs[0]; else { const m = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.2), new THREE.MeshStandardMaterial({ color: 0x6d6457, roughness: 0.9 })); m.name = 'yk-thrown'; ctx.scene.add(m); o = { m }; objs.push(o); } }
+    const side = (i - 1) * 0.45, ax = aim ? aim[0] : p.x, az = aim ? aim[1] : p.z, yw = Math.atan2(ax - from.x, az - from.z);
+    const to = new THREE.Vector3(ax + Math.cos(yw) * side, p.y - 0.25, az - Math.sin(yw) * side), dur = Math.max(0.35, from.distanceTo(to) / 16);
+    o.m.geometry = geos[i % geos.length]; G.thrownN = (G.thrownN || 0) + 1;
+    Object.assign(o, { on: true, t: 0, dur, from, to, by: L, dmg: dmg(L, 0.55) }); o.m.visible = true; o.m.position.copy(from);
   }
   const spews = [];
   function spew(L) {
     if (G.gore === 'off') return;
-    const n = ctx.isTouch ? 10 : 18, yaw = L.z.yaw;
+    const n = ctx.isTouch ? 10 : 20, yaw = L.z.yaw;   // 1.10.0 #3: each of three gouts (pooled: a phone 30 bits, a PC 60)
     for (let i = 0; i < n; i++) {
       let s = spews.find((q) => !q.on);
-      if (!s) { if (spews.length >= 36) break; const m = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.035), new THREE.MeshBasicMaterial({ color: 0x8a8d3a })); m.name = 'yk-spew'; ctx.scene.add(m); s = { m }; spews.push(s); }
-      const a = yaw + (Math.random() - 0.5) * 0.5, v = 2.4 + Math.random() * 1.6;
-      Object.assign(s, { on: true, t: 1.1, v: [Math.sin(a) * v, 0.6 + Math.random(), Math.cos(a) * v], floor: L.z.root.position.y + 0.02 });
+      if (!s) { if (spews.length >= (ctx.isTouch ? 30 : 60)) break; const m = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.035), new THREE.MeshBasicMaterial({ color: 0x8a8d3a })); m.name = 'yk-spew'; ctx.scene.add(m); s = { m }; spews.push(s); }
+      const a = yaw + (Math.random() - 0.5) * 0.45, v = 3.6 + Math.random() * 2.6;
+      Object.assign(s, { on: true, t: 2.6, v: [Math.sin(a) * v, 0.6 + Math.random(), Math.cos(a) * v], floor: L.z.root.position.y + 0.02 });
       s.m.visible = true; s.m.position.set(L.z.pos[0] + Math.sin(yaw) * 0.3, L.z.root.position.y + 1.45, L.z.pos[2] + Math.cos(yaw) * 0.3);
     }
   }
@@ -167,10 +192,14 @@ export function installMoves(ext, G) {
       }
       for (const o of objs) {
         if (!o.on) continue; o.t += dt; const k = Math.min(1, o.t / o.dur);
-        o.m.position.lerpVectors(o.from, o.to, k); o.m.position.y += Math.sin(k * Math.PI) * 0.9; o.m.rotation.x += dt * 9; o.m.rotation.z += dt * 5;
+        o.m.position.lerpVectors(o.from, o.to, k); o.m.position.y += Math.sin(k * Math.PI) * 0.55; o.m.rotation.x += dt * 9; o.m.rotation.z += dt * 5;
         if (k >= 1) {
           const p = P(); o.on = false; o.m.visible = false;
-          if (Math.hypot(p.x - o.to.x, p.z - o.to.z) < 0.7) G.hurt(o.dmg, { reason: 'bitten' }); G.sfx3d && G.sfx3d('chip', o.m.position);
+          const miss = Math.hypot(p.x - o.to.x, p.z - o.to.z);
+          if (miss < 0.6) { G.hurt(o.dmg, { reason: 'bitten' }); G.shake && G.shake(0.7, 0.35); splash('hit'); }
+          else if (miss < 1.8) G.shake && G.shake(0.2, 0.2);   // it smashed close by
+          G.sfx3d && G.sfx3d('chip', o.m.position);
+          if (G.chunkBurst && G.gore !== 'off') G.chunkBurst(o.m.position.clone(), [o.to.x - o.from.x, 0, o.to.z - o.from.z], 8, { cloth: false, speed: 2 });
         }
       }
       for (const s of spews) {

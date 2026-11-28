@@ -66,7 +66,7 @@ const PROPS = [
 // 1.2.0 (#3 #4): every thing of the case has its part, at its real size (the longest side, m)
 const LOOT_PART = { pistol: ['pistol', 0.2], shotgun: ['shotgun', 1.0], medkit: ['medkit', 0.34], aidkit: ['medkit', 0.24], p9: ['ammo-9mm', 0.12], shell: ['ammo-12g', 0.12],
   rifleAmmo: ['ammo-rifle', 0.11], water: ['water', 0.24], bandage: ['bandage', 0.11], nails: ['nails', 0.16], powder: ['powder', 0.13], disinfect: ['disinfect', 0.18],
-  canned: ['canned', 0.1], casing: ['casing', 0.11] };
+  canned: ['canned', 0.1], casing: ['casing', 0.11], bag_shoulder: ['bag-shoulder', 0.42], bag_frame: ['bag-frame', 0.62] };
 
 export default async function dotLayer(ext, { manifest, data }) {
   document.documentElement.dataset.dot = 'fps';
@@ -507,8 +507,28 @@ export default async function dotLayer(ext, { manifest, data }) {
     const ironBars = () => { scene.traverse((o) => { if (!/^prop:F_KCHIKA_BARS/.test(o.name)) return; o.traverse((m) => { if (m.isMesh && m.material && m.material !== iron && m.name !== 'prop-stub' && !(m.material.visible === false)) m.material = iron; }); }); };
     // ---- the palette over everything, and again while the world changes (doors, the dressing above) ----
     const dotify = () => { ironBars(); return dotifyScene(THREE, scene, { pal: PAL }); };
-    D.dotified = dotify();
-    setInterval(() => { try { dotify(); } catch (e) { /* the next pass */ } }, 2000);
+    // 1.10.0 (2026-11-28 #5 「台車などモノの当たり判定がない場合がある」): every dot part and fitted stack standing on a floor with a body (at least
+    // 0.3 m across and 0.35 m high) stops the player: one with no collider under it gets one from its own bounds (a street lamp, its pole only).
+    // The walls of wreckage at the street ends stand outside the room past its edge collider. tools/play/prop-colliders.mjs checks every block.
+    D.addedColliders = [];
+    const ensureColliders = () => {
+      const bb = new THREE.Box3(), sz = new THREE.Vector3(), floors = [0, 1, 2, 3, 4].map((f) => W.floorY(f));
+      for (const o of W.group.children) {
+        if (o.userData.colChecked) continue;
+        if (!/^dot-(part|stack):/.test(o.name || '') || o.visible === false) continue;
+        o.userData.colChecked = true;
+        bb.setFromObject(o); if (bb.isEmpty()) continue; bb.getSize(sz);
+        if (Math.max(sz.x, sz.z) < 0.3 || sz.y < 0.35 || !floors.some((f) => Math.abs(bb.min.y - f) < 0.12)) continue;
+        const knee = new THREE.Box3(new THREE.Vector3(bb.min.x + sz.x * 0.2, bb.min.y + 0.25, bb.min.z + sz.z * 0.2), new THREE.Vector3(bb.max.x - sz.x * 0.2, bb.min.y + 0.6, bb.max.z - sz.z * 0.2));
+        if (W.colliders.some((c) => !c.off && c.box.intersectsBox(knee))) continue;
+        let box;
+        if (/street-lamp/.test(o.name)) { const p = o.position; box = new THREE.Box3(new THREE.Vector3(p.x - 0.13, bb.min.y, p.z - 0.13), new THREE.Vector3(p.x + 0.13, bb.max.y, p.z + 0.13)); }
+        else box = new THREE.Box3(new THREE.Vector3(bb.min.x + sz.x * 0.06, bb.min.y, bb.min.z + sz.z * 0.06), new THREE.Vector3(bb.max.x - sz.x * 0.06, bb.min.y + Math.min(sz.y, 1.9), bb.max.z - sz.z * 0.06));
+        W.colliders.push({ box, off: false, name: `prop:${o.name}` }); D.addedColliders.push(o.name);
+      }
+    };
+    D.dotified = dotify(); ensureColliders();
+    setInterval(() => { try { dotify(); ensureColliders(); } catch (e) { /* the next pass */ } }, 2000);   // the stacks fitted later (a block loaded) get theirs too
     // ---- light: never pure black, a small light round the player, the next goal glows ----
     const amb = new THREE.AmbientLight(0x2a3440, 0.6); amb.name = 'dot-floor-light'; scene.add(amb);
     const near = new THREE.PointLight(0xd0d8e0, 3, 7, 1.4); near.name = 'dot-near-light'; scene.add(near);

@@ -1,4 +1,4 @@
-/* game-kit fefa0cb8: js/game-core.js — edit in game-kit and run tools/kit-sync.js */
+/* game-kit 5cc4d509: js/game-core.js — edit in game-kit and run tools/kit-sync.js */
 // The standard bootstrap of a 3D first-person game (docs/standard-3d.md). Wires the standard modules from DATA (game.json + data/*.json):
 //   runtime base  render-presets (renderer, lights, fog, post, quality tiers; the preset may be a name or { base, ...overrides }),
 //                 frame-guard (?perf overlay, dynamic resolution, job queue), controller (walk / look / touch),
@@ -78,7 +78,7 @@ import { installTimedShot } from './timed-shot.js';
 import { VoiceQueue } from './voice-queue.js';
 import { installNpcAudit } from './npc-audit.js';
 
-export const CORE_VERSION = '1.40.2';
+export const CORE_VERSION = '1.40.4';
 // the mini game library's types (js/mg-library.js LIBRARY; test/story-hooks.test.mjs keeps the two equal): game.json "minigames" naming one of these loads the library
 export const MG_LIB_TYPES = ['pour', 'turn-dials', 'match-mark', 'timing', 'code-drums', 'tune-radio', 'trace-path', 'slide-tiles', 'search-dark', 'rotate-pipes', 'sort-items', 'memory-pairs', 'lock-pick', 'photo-focus', 'rhythm-taps', 'connect-dots', 'balance-scale', 'echo-bells', 'switch-panel', 'rotate-pieces', 'count-shadows', 'spot-difference', 'maze-path', 'cipher-wheel', 'steady-hand', 'pump-gauge', 'order-steps', 'compass-bearing', 'mirror-beam', 'kana-word', 'jug-measure', 'hold-breath', 'layer-board', 'darkroom-develop', 'tape-splice', 'switchboard', 'steam-letter', 'puzzle-box', 'rubbing', 'knot-untangle', 'torn-paper', 'safe-listen', 'footprint-track'];
 const $ = (id) => document.getElementById(id);
@@ -565,9 +565,14 @@ export function createGame(cfg) {
     checkEndings();
   };
   const runningTasks = new Set(); ctx.runningTasks = runningTasks;
+  ctx.taskGates = [];
   ctx.startTask = async (id) => {
     const task = taskById.get(id), ok = ctx.canStart(task);
     if (ok !== true) return ui.say(esc(ok), 5, { urgent: true });
+    // 1.40.3 (夜勤明けの街 2026-11-28 #4 「外に出たり大きな事柄の前にはセーブしたほうが良い旨を表示」): ctx.taskGates - async (task) => true to go on,
+    // false to stop before anything starts (the game asks the player something first: "write the log before you go out?")
+    if (runningTasks.has(id)) return;
+    for (const gate of ctx.taskGates) { let go = true; try { go = await gate(task); } catch (e) { console.error(e); } if (!go) { bus.emit('task:abort', { id }); return; } }
     const reg = ext.reg.task.get(id) || {};
     // 1.39.2 (札の家 2.5.2, D-10: 「[E] で表の戸を開ける」 stayed on the step card until the words after the door were over): once a task's
     // run has begun, its step card closes (the last step was the [E] just pressed); it comes back only if the run gives up.

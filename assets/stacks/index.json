@@ -468,6 +468,20 @@
   "src": "game-arakawa-ammo-12g",
   "mpp": 0.007
  },
+ "bag-shoulder": {
+  "w": 31,
+  "d": 15,
+  "n": 25,
+  "src": "shiogaeri-nurse-bag",
+  "mpp": 0.012
+ },
+ "bag-frame": {
+  "w": 31,
+  "d": 23,
+  "n": 39,
+  "src": "minase-m2-hina-backpack",
+  "mpp": 0.012
+ },
  "water": {
   "w": 9,
   "d": 9,

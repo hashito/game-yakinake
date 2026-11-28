@@ -1,5 +1,5 @@
 {
-  "kit": "fefa0cb8",
+  "kit": "68c4c8b6",
   "dest": "js/kit",
   "modules": [
     "game-core",
@@ -183,7 +183,7 @@
     "bake-prop-boxes.mjs"
   ],
   "hashes": {
-    "js\\kit\\game-core.js": "0c0ff3d35b09",
+    "js\\kit\\game-core.js": "84b087a67574",
     "js\\kit\\item-kinds.js": "1df558ca9be9",
     "js\\kit\\item-models.js": "8c5988e07991",
     "js\\kit\\prop-geo.js": "6015f33a97f7",
@@ -279,7 +279,7 @@
     "js\\kit\\chat.js": "3e99e458a470",
     "js\\kit\\chat-ext.js": "7c0ff308e8ee",
     "js\\kit\\dot-world.js": "1dd58795007c",
-    "css/kit.css": "63f328294ae3",
+    "css/kit.css": "96240018103b",
     "css\\theme.css": "174fb669fcd0",
     "css\\themes.css": "b49eed6cdfa5",
     "css\\shell.css": "6c5d8e1c44e6",

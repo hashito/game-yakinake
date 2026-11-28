@@ -8,6 +8,9 @@
 export const LOOT = [
   // the hospital
   { id: 'L_TOU_W', room: 'H_TOU', x: 4.6, z: 1.6, item: 'water', n: 1, on: 'F_TOU_DESK', at: 0.05 },
+  // 1.10.0 #8: the bags that make the case bigger
+  { id: 'L_NS_BAG', room: 'H_NS', x: 7.4, z: 3.0, item: 'bag_shoulder', n: 1 },
+  { id: 'L_PK_BAG', room: 'P_KYU', x: 101.2, z: 0.9, item: 'bag_frame', n: 1 },
   { id: 'L_NS_B', room: 'H_NS', x: 13.2, z: 2.4, item: 'bandage', n: 1, on: 'auto_H_NS_0', at: 0.3 },
   { id: 'L_YAKU_D', room: 'H_YAKU', x: 18.8, z: 10.4, item: 'disinfect', n: 1, on: 'F_YAKU_S2', at: 0.4 },
   { id: 'L_REI_N', room: 'H_REI', x: 26.2, z: 9.0, item: 'nails', n: 10, on: 'auto_H_REI_0', at: 0.5 },
@@ -55,6 +58,24 @@ export const LOOT = [
   { id: 'L_RF_M', room: 'O_ROOF', x: 143.6, z: 1.6, item: 'medkit', n: 1, on: 'F_RF_C2' },
 ];
 // the boxes (a task's station): what comes out
+// 1.10.0 (2026-11-28 #2 「敵がアイテムを落とす場合も追加」): what a body may carry, from who it was (js/ext/profiles.js job): the nurses and
+// doctors a bandage, the workmen nails, the police rounds for the pistol, the hunters and firemen shells, the shoppers and office workers
+// something to eat or drink; the rest now and then a bandage or a tin. Chance and count are fixed per body (its id), so a game gone back to a
+// save drops the same. A profile's own drop: [[id, n]] wins. null: nothing.
+export function dropOf(prof, r) {
+  if (prof && prof.drop !== undefined) return prof.drop && prof.drop.length ? prof.drop[0] : null;
+  const job = (prof && prof.job) || '';
+  const T = [
+    [/警察|巡査|警官|刑事|機動隊/, 0.7, ['p9', 3, 6]],
+    [/看護|医|薬剤|技師|救急|助手/, 0.6, ['bandage', 1, 1]],
+    [/大工|工務|作業|配管|清掃|設備|施設/, 0.6, ['nails', 4, 8]],
+    [/猟|消防/, 0.6, ['shell', 2, 3]],
+    [/店|客|主婦|会社|事務|学生|配達|運転/, 0.45, [r() < 0.5 ? 'canned' : 'water', 1, 1]],
+  ];
+  for (const [re, ch, [id, a, b]] of T) if (re.test(job)) return r() < ch ? [id, a + Math.floor(r() * (b - a + 1))] : null;
+  return r() < 0.25 ? [r() < 0.5 ? 'bandage' : 'canned', 1] : null;
+}
+
 export const BOXES = {
   T_CART: [['scalpel', 1], ['bandage', 1]],
   T_TOOLBOX: [['pipe', 1]],

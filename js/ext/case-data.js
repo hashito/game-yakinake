@@ -21,6 +21,8 @@ export const CATALOG = {
   canned: { name: '缶詰', w: 1, h: 1, kind: 'med', heal: 10, stack: 2, desc: '食べると、体力が少し戻る。', icon: 'canned' },
   water: { name: '水', w: 1, h: 2, kind: 'med', heal: 8, desc: '飲むと、体力が少し戻る。', icon: 'water' },
   powder: { name: '火薬', w: 1, h: 1, kind: 'part', desc: '空の薬莢と組み合わせると、散弾になる。', icon: 'powder' },
+  bag_shoulder: { name: 'ショルダーバッグ', w: 2, h: 2, kind: 'bag', bag: 'shoulder', desc: '看護師の私物のかばん。往診かばんより、ひと回り入る（7×4）。', icon: 'bag_shoulder' },
+  bag_frame: { name: '大型ザック', w: 3, h: 3, kind: 'bag', bag: 'frame', desc: '機動隊の大型ザック。いちばん入る（9×6）。', icon: 'bag_frame' },
   casing: { name: '空の薬莢', short: '薬莢', w: 1, h: 1, kind: 'part', stack: 8, desc: '火薬と組み合わせると、散弾になる。', icon: 'casing' },
 };
 
@@ -31,7 +33,17 @@ export const COMBOS = [
 ];
 export const comboOf = (a, b) => COMBOS.find((c) => (c.a === a && c.b === b) || (c.a === b && c.b === a)) || null;
 
-export const BAGS = { doctor: { name: '往診かばん', w: 6, h: 4 }, pack: { name: '登山リュック', w: 8, h: 5 } };
+// 1.10.0 (2026-11-28 #8 「大きなカバンなどで手持ちのものが増やせるギミックが欲しい」): bags found in the world make the case bigger - the
+// 往診かばん (6x4) the doctor starts with, a nurse's shoulder bag in the ナースステーション (7x4), the 登山リュック of the mountain shop (8x5,
+// the story's), a big frame pack in the police station's 休憩室 (9x6). A bigger one is taken and everything moves into it as it lay (the
+// grid only grows); a smaller one is left where it is.
+export const BAGS = {
+  doctor: { name: '往診かばん', w: 6, h: 4 },
+  shoulder: { name: 'ショルダーバッグ', w: 7, h: 4 },
+  pack: { name: '登山リュック', w: 8, h: 5 },
+  frame: { name: '大型ザック', w: 9, h: 6 },
+};
+export const bagSize = (id) => (BAGS[id] ? BAGS[id].w * BAGS[id].h : 0);
 export const STORE = { w: 10, h: 8 };   // the storage box of the safe rooms (one shared box, like a locker the night staff share)
 
 // pure grid helpers (tests: test/case.test.mjs)

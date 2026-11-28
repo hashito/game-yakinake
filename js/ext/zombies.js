@@ -7,6 +7,7 @@ import { loadZombiePattern, createZombie, createGoreFx } from '../kit/dot-zombie
 import { KINDS, profileOf } from './profiles.js';
 import { SPAWNS, PATTERNS } from './spawns.js';
 import { corpseLine } from './corpses.js';
+import { dropOf } from './loot.js';
 
 const ZDIR = new URL('../../assets/zombies/', import.meta.url).href;
 
@@ -215,10 +216,18 @@ export function installZombies(ext, G) {
     });
     // 1.7.0 #4: the cubes of the part that came off fly from where it broke (js/ext/impacts.js)
     z.on('sever', (e) => { G.emit('zombie:sever', { id: def.id, parts: e.parts, part: e.part, point: e.point || (z.bones[e.part] ? z.bones[e.part].getWorldPosition(new THREE.Vector3()) : null), dir: e.dir, floorY: y }); });
-    z.on('died', () => { L.alive = false; G.killed.add(def.id); G.emit('zombie:died', { id: def.id, p: def.p, brute: !!def.brute }); setTimeout(() => { G.killedAt[def.id] = [Math.round(z.pos[0] * 100) / 100, Math.round(z.pos[2] * 100) / 100, Math.round(z.yaw * 100) / 100]; layBody(L); }, 1600); });
+    z.on('died', () => { L.alive = false; G.killed.add(def.id); G.emit('zombie:died', { id: def.id, p: def.p, brute: !!def.brute }); setTimeout(() => { G.killedAt[def.id] = [Math.round(z.pos[0] * 100) / 100, Math.round(z.pos[2] * 100) / 100, Math.round(z.yaw * 100) / 100]; layBody(L); dropFrom(L); }, 1600); });
     live.set(def.id, L);
     return L;
   }
+  // 1.10.0 #2: what it carried falls by the body (js/ext/loot.js dropOf: from who it was; fixed per body); the first time, a short line
+  function dropFrom(L) {
+    if (!SPAWNS.includes(L.def) || !G.case || !G.case.dropAt) return;
+    const d = dropOf(L.prof, rnd(hash(`${L.def.id}:drop`))); if (!d) return;
+    const a = L.z.yaw || 0, x = L.z.pos[0] + Math.sin(a + 1.4) * 0.45, z = L.z.pos[2] + Math.cos(a + 1.4) * 0.45;
+    if (G.case.dropAt(`zd:${L.def.id}`, d[0], d[1], x, z, L.floor) && !G.flags['hint:drop']) { G.flags['hint:drop'] = true; ctx.ui.say('倒れた体のそばに、何か落ちている。', 4); }
+  }
+  G.dropFrom = (id) => { const L = live.get(id); if (L) dropFrom(L); };
   // 1.2.0 #6: a fallen one can be looked at ([E]): a low box over the body once it lies still, one short line of who it was
   const bodyBoxes = new Map(), bodyMat = new THREE.MeshBasicMaterial({ visible: false });
   const unbody = (id) => { const b = bodyBoxes.get(id); if (!b) return; b.removeFromParent(); const W = ctx && ctx.world, i = W ? W.interactables.indexOf(b) : -1; if (i >= 0) W.interactables.splice(i, 1); bodyBoxes.delete(id); };

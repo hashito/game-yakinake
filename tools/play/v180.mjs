@@ -37,7 +37,8 @@ try {
     const s0 = await stateOf(id), line = await say();
     if (!s0) log('missing', JSON.stringify(await G("({ dead: y.dead, hp: y.hp, ended: g.state.ended, ids: y.liveZombies().map((L) => L.def.id + ':' + L.alive), ui: !!g.ui.open, wm: g.wm.current })")));
     expect(ok && s0 && s0.st === 'yk-move' && s0.ph === 'tell', `${k}: told first (${JSON.stringify(s0)})`);
-    if (k !== 'ambush') expect(line.length > 8, `${k}: the first time, a line says what it means (${line.slice(0, 30)})`);
+    // 1.10.0 (2026-11-28 #2): the first time, a short alarm only - no word of what it does or how to get away
+    if (k !== 'ambush') expect(line.length > 0 && line.length <= 14 && !/よける|下がる|離れ|撃つ|横へ/.test(line), `${k}: the first time, a short alarm, no explanation (${line.slice(0, 30)})`);
     await shot(`move_${k}_tell`);
     await sleep(k === 'throw' ? 2600 : 1900);
     const hp = await G('Math.round(y.hp)'), bl = await G('y.bleeding()');
