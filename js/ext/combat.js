@@ -342,7 +342,14 @@ export function installCombat(ext, G) {
       if (col.off || !col.box) continue;
       // a full-height thing (a wall, a door) is taken up to the ceiling: the wall over a door, the lintel, has no collider of its own
       const bx = col.box.max.y - col.box.min.y > 1.8 ? tall.copy(col.box).expandByVector(up) : col.box;
-      if (bx.containsPoint(a) || bx.containsPoint(b)) { if (strict) return false; continue; }   // the body or the player stands in its edge: not between them
+      if (bx.containsPoint(a) || bx.containsPoint(b)) {
+        if (strict) return false;
+        // 1.12.0 #17: a thin thing (a wall, a shut door: under 0.3 m through) with one end pressed into it still stands between when the
+        // two ends are on its two sides (a body pushed into a shut doorway bit the player beyond it)
+        const sx = bx.max.x - bx.min.x, sz = bx.max.z - bx.min.z;
+        if (Math.min(sx, sz) < 0.3) { const k = sx < sz ? 'x' : 'z', mid = (bx.min[k] + bx.max[k]) / 2; if ((a[k] - mid) * (b[k] - mid) < 0) return false; }
+        continue;   // the body or the player stands in its edge: not between them
+      }
       if (lineRay.intersectBox(bx, lineHit) && lineHit.distanceTo(a) < d - 0.05) return false;
     }
     return true;
@@ -352,7 +359,7 @@ export function installCombat(ext, G) {
   G.hurt = (dmg, o = {}) => {
     if (!ctx || ctx.state.ended || G.dead) return;
     // 1.12.0 (2026-11-29 #17 「マートの扉を閉めたのに敵が襲ってきます」): o.from - any other source (a person's blow or shot, a burst) - is checked the same way
-    { const src = o.through ? null : o.from || (o.by && o.by.z ? chestOf(o.by) : null); if (src && !G.clearLine(src)) { G.wallBlocked++; G.emit('hurt:blocked', { by: (o.by && o.by.def && o.by.def.id) || o.fromId || null, reason: o.reason }); return false; } }
+    { const src = o.through ? null : o.from || (o.by && o.by.z ? chestOf(o.by) : null); if (src && (!G.clearLine(src) || (o.by && o.by.z && G.zReach && !G.zReach(o.by)))) { G.wallBlocked++; G.emit('hurt:blocked', { by: (o.by && o.by.def && o.by.def.id) || o.fromId || null, reason: o.reason }); return false; } }
     // 1.8.0: o.soft - a slow loss (bleeding, the spew): a faint flash, no cry, no shake
     G.hp -= dmg; hurtFlash = o.soft ? Math.max(hurtFlash, 0.3) : 1; regen = 0; if (!o.soft) G.sfx('hurt');
     if (dmg > 0 && !o.soft) { G.shake(Math.min(1, 0.25 + dmg / 30)); if (dmg >= 15) G.sfx('gasp'); }
@@ -428,7 +435,7 @@ export function installCombat(ext, G) {
       if (reloading > 0) { reloading -= dt; if (reloading <= 0) { const h = heldNow(); if (h.c.gun) { const need = h.c.gun.mag - h.it.loaded; h.it.loaded += G.case.take(h.c.gun.ammo, need); G.sfx('reloaded'); } } }
       if (grab) {
         // 1.12.0 #17: a hold ends when a shut door (or a wall) comes between: it can't bite through it
-        if (grab.by && grab.by.z && (!grab.by.alive || !G.clearLine(chestOf(grab.by)))) { freeGrab(false); G.emit('grab:free', { cut: true }); }
+        if (grab.by && grab.by.z && (!grab.by.alive || !G.clearLine(chestOf(grab.by)) || (G.zReach && !G.zReach(grab.by)))) { freeGrab(false); G.emit('grab:free', { cut: true }); }
         else { grab.t -= dt; G.hp -= dt * 4; if (G.hp <= 0) G.hurt(0, { reason: 'bitten' }); }
         if (grab && grab.t <= 0) { const by = grab.by; freeGrab(false); G.hurt(BITE, { reason: 'bitten', by }); G.shake(1, 0.5); if (!G.dead) ctx.ui.say('噛まれた。', 2, { urgent: true }); }
         else if (grab) paintGrab();

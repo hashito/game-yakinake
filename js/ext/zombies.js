@@ -66,6 +66,14 @@ export function installZombies(ext, G) {
   G.roomAtP = roomAtP;
   const doorOpen = (d) => { const w = ctx.world.doors && ctx.world.doors.get(d.id); return d.open && !d.unlock ? true : !!(w && w.isOpen); };
   const doorsBetween = (a, b) => doorList.filter((d) => ((d.a === a && d.b === b) || (d.a === b && d.b === a)));
+  // 1.12.0 (#17): can this body reach the player at all - the same room, or a room next to it through an open door. A blow or a hold from
+  // any other room does not land, whatever the line test says (a body pressed against a shut door's face, a door's box thinner than a step).
+  G.zReach = (L) => {
+    if (!ctx || !L || !L.room) return true;
+    const p = ctx.camera.position, fl = ctx.floor || 0; if (L.floor !== fl) return false;
+    const pr = roomAtP(p.x, p.z, fl); if (!pr) return true;
+    return pr.id === L.room || doorsBetween(L.room, pr.id).some(doorOpen);
+  };
   // the room graph through open doors, for a woken body two rooms away
   function nextDoor(fromRoom, toRoom) {
     if (!fromRoom || !toRoom || fromRoom === toRoom) return null;
@@ -508,7 +516,8 @@ export function installZombies(ext, G) {
   // ---------------------------------------------------------------- every frame
   let syncT = 0;
   const tgt = { position: new THREE.Vector3(), camera: null };
-  // 1.12.0 (2026-11-29 #17): a door being banged on shakes in its frame (seen, not only heard): no body breaks a door, it only bangs
+  // 1.12.0 (2026-11-29 #17): a door being banged on shakes in its frame (seen, not only heard): no body breaks a door, it only bangs.
+  // Only d.look itself moves; js/ext/perf.js wakes it when it is frozen (its children stay frozen, their world matrices follow)
   const shakes = new Map();
   G.on('door:bang', (e) => { const d = ctx && ctx.world.doors.get(e.id); if (!d || d.isOpen || !d.look) return; const s = shakes.get(e.id); if (s) { s.t = 0.4; return; } shakes.set(e.id, { o: d.look, x: d.look.position.x, z: d.look.position.z, r: d.look.rotation.z, t: 0.4 }); });
   G.doorShakes = () => shakes.size;

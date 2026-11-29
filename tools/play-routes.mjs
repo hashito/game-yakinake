@@ -132,6 +132,7 @@ async function run(route) {
       g.choose = (c) => { const pick = window.__pref.find((id) => (c.options || []).some((x) => x.id === id && !x.disabled)); window.__chosen.push([c.who, pick || 'primary']); return pick ? Promise.resolve(pick) : o(c); }; return 1; })()`);
     await shot('start');
     // 1.11.0 #11: a dead person's line on the screen (a talk's speaker, a toast or a thought that quotes them) is a failure in every route
+    await p.eval(`(() => { const g = window.__game, y = g.ext && g.ext.G || window.__yk; window.__kills = []; window.__ghits = []; y.on('person:hit', (e) => { if (e.id === 'gondo') { const q = y.person('gondo'); window.__ghits.push([e.before, q && Math.round(q.hp), q && q.mode, g.state.tasks.slice(-1)[0], Math.round(performance.now() / 100) / 10]); } }); y.on('person:killed', (e) => window.__kills.push([e.id, g.state.room, g.state.tasks.slice(-1)[0], String(new Error().stack).slice(0, 700)])); return 1; })()`);
     await p.eval(`(() => { const g = window.__game, y = g.ext && g.ext.G || window.__yk; window.__deadSaid = [];
       const names = ${JSON.stringify(['宮下', '戸川', '権藤', '仁科', '白坂', '妙子', '片桐', '森', '野口', '早瀬', '三宅', '佐竹'])};
       const check = (t, el) => { t = (t || '').trim(); if (!t) return; for (const n of names) { if (!(window.__ykSpeakerGone || (() => false))(n)) continue;
@@ -199,7 +200,7 @@ async function run(route) {
           expect(await G("y.flags['mart:fight'] === true || y.flags.mart === 'fight'"), 'the mart fight starts');
           await G("(() => { const it = y.case.add('pistol', 1, { loaded: 8 }); y.case.add('p9', 40); const w = y.case.items.find((i) => i.id === 'pistol'); if (w) y.equipUid(w.uid); return 1; })()");
           for (let i = 0; i < 80 && !(await G("!!y.flags['mart:open']")); i++) {
-            const t2 = await G("(() => { const t = y.peopleTargets().find((t) => t.alive && !t.guard && t.aimPoints().length); if (!t) return null; const p = t.aimPoints()[0]; return [p.x, p.y, p.z]; })()");
+            const t2 = await G("(() => { const t = y.peopleTargets().find((t) => t.alive && !t.guard && t.aimPoints().length); if (!t) return null; const p = t.aimPoints()[0], q = y.person(t.id); return [p.x, q ? q.f.root.position.y + q.P.h * (q.mode === 'down' || (q.cover && q.cover.down) ? 0.3 : 0.45) : p.y, p.z]; })()");   // low (the belly; lower when crouched in cover, where the box is 0.58 h and its top 0.28 m is the head): a stray head shot from just over the give-up line would kill (the route is about giving up)
             if (!t2) break;
             await lookAt(...t2); await key('Fire'); await frames(3); await key('Fire', 'keyup'); await key('KeyR'); await sleep(250);
           }
@@ -213,6 +214,7 @@ async function run(route) {
     if (!(await G('g.state.ended'))) log('left', JSON.stringify(await G("g.data.tasks.filter((t) => !g.state.tasks.includes(t.id)).map((t) => t.id + ':' + String(g.canStart(t)).slice(0, 50))")), 'room', await G('g.state.room'));
     const end = await G('g.state.ended'), chosen = await G('window.__chosen');
     log('choices', JSON.stringify(chosen));
+    if (R.end && end !== R.end) log('why', JSON.stringify(await p.eval('window.__ghits')), JSON.stringify((await p.eval('window.__kills')).map((k) => k.slice(0, 3))), JSON.stringify(await G("Object.fromEntries(Object.entries(y.flags).filter(([k]) => /^(atk:|blood|robbed|dead:|killed)/.test(k)))")));
     if (R.end) expect(end === R.end, `the ending is ${R.end} (got ${end})`); else expect(!!end, `an ending is reached (${end})`);
     if (R.slay) { const mt = await G('y.mutedLines.length'); log('muted lines', mt, JSON.stringify(await G('y.mutedLines.slice(0, 6)'))); expect(mt > 0, 'the lines of the dead were held back'); }
     // 1.4.1: a killing is seen to spread (the radio), and the roof names the groups that will not come

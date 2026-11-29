@@ -27,7 +27,7 @@ export function installPerf(ext, G) {
   // a door swings, a person walks: what is under them never freezes
   const markNever = () => {
     const W = ctx.world;
-    if (W.doors) for (const d of W.doors.values()) for (const k of [d.mesh, d.look, d.pivot, d.group, d.obj]) if (k && k.traverse) k.traverse((x) => never.add(x));
+    if (W.doors) for (const d of W.doors.values()) for (const k of [d.mesh, d.pivot, d.group, d.obj]) if (k && k.traverse) k.traverse((x) => never.add(x));
     if (G.people) for (const [, q] of G.people) if (q.f && q.f.root) q.f.root.traverse((x) => never.add(x));
   };
   const scan = () => {
