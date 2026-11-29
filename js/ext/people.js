@@ -263,7 +263,7 @@ export function installPeople(ext, G) {
             else if (p.cool <= 0 && !p.flinch) {
               p.cool = 1.6; motion = 'attack'; p.f.anim.play('attack');
               if (++p.swings >= 2) setTimeout(() => { if (p.mode === 'fight') p.wantCover = true; }, 700);
-              setTimeout(() => { if (p.mode === 'fight' && !p.cover && Math.hypot(ctx.camera.position.x - o.x, ctx.camera.position.z - o.z) < 1.7) G.hurt(9, { reason: 'human' }); }, 380);
+              setTimeout(() => { if (p.mode === 'fight' && !p.cover && Math.hypot(ctx.camera.position.x - o.x, ctx.camera.position.z - o.z) < 1.7) G.hurt(9, { reason: 'human', from: { x: o.x, y: o.y + 1.25, z: o.z }, fromId: p.P.id }); }, 380);   // 1.12.0 #17: not through a shut door
             }
             else motion = p.cool > 1.0 ? 'attack' : 'idle';
           }
@@ -281,10 +281,10 @@ export function installPeople(ext, G) {
             if (C.t > C.hold || p.flinch) { if (!p.flinch) { C.ph = 'up'; C.t = 0; p.shots = 0; p.cool = 0.6; } }
           } else {
             p.f.root.rotation.y = turnToward(p.f.root.rotation.y, toP, dt, 6); motion = p.cool > 1.1 ? 'attack' : 'idle';
-            if (p.cool <= 0 && d < 18 && canSee(o, cam)) {
+            if (p.cool <= 0 && d < 18 && canSee(o, cam) && (!G.clearLine || G.clearLine({ x: o.x, y: o.y + 1.45, z: o.z }))) {
               p.cool = 1.5 + Math.random() * 0.7; p.shots++; G.sfx3d('pistol', o); G.noise && G.noise(o, 18);
               const hitK = d < 5 ? 0.7 : d < 10 ? 0.5 : 0.3;
-              if (Math.random() < hitK) G.hurt(11, { reason: 'shot' });
+              if (Math.random() < hitK) G.hurt(11, { reason: 'shot', from: { x: o.x, y: o.y + 1.45, z: o.z }, fromId: p.P.id });   // 1.12.0 #17: a shut door (glass too) stops it
             }
             // after the shots, or when hit, down again (a new cover if the player came round)
             if (p.shots >= (p.P.id === 'mori' ? 3 : 2) || C.t > 4.5 || p.flinch > 0.3) { if (d < 2.4) p.cover = null; else { C.ph = 'down'; C.t = 0; C.hold = 1.6 + Math.random() * 1.2; } }

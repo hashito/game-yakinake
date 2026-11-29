@@ -49,6 +49,8 @@ export const SPAWNS = [
   { id: 'Z_SH_C1', room: 'S_SHOTEN', x: 59.6, z: 20.6, p: 'kimono', state: 'corpse', yaw: 2.2 },
   { id: 'Z_SH3', room: 'S_SHOTEN', x: 72.5, z: 18.6, p: 'burnt', yaw: -W, stage: 'L4' },
   { id: 'Z_SH4', room: 'S_SHOTEN', x: 50, z: 20.4, p: 'kimono', yaw: W, stage: 'L4' },
+  // 1.12.0 #19: the exceptions to the head shot (js/ext/oddities.js): one in the arcade, one behind the station, one in the tower
+  { id: 'Z_KUBI', room: 'S_SHOTEN', x: 68.5, z: 19.6, p: 'worker', yaw: -W, stage: 'L4', odd: 'headless', missing: ['head'] },
   // the chained 「お還りさま」 of the 黎明の会 at the exit of the arcade: they stand on their chains; set loose when the fight starts
   { id: 'Z_CH1', room: 'S_SHOTEN', x: 80.4, z: 17.2, p: 'mourner', yaw: -W, stage: 'L4', chained: true, notFlag: 'cult:taken' },
   { id: 'Z_CH2', room: 'S_SHOTEN', x: 80.4, z: 20.8, p: 'bride', yaw: -W, stage: 'L4', chained: true, notFlag: 'cult:taken' },
@@ -74,6 +76,7 @@ export const SPAWNS = [
   { id: 'Z_UR2', room: 'P_URA', x: 124, z: 18.5, p: 'jogger', yaw: Math.PI, stage: 'L6' },
   { id: 'Z_UR3', room: 'P_URA', x: 127, z: 12.5, p: 'schoolboy', yaw: Math.PI, stage: 'L6' },
   { id: 'Z_UR4', room: 'P_URA', x: 123, z: 20.5, p: 'rider', yaw: Math.PI, stage: 'L6', armor: ['helmet'] },
+  { id: 'Z_KIDO', room: 'P_URA', x: 125.5, z: 15.5, p: 'riot', yaw: Math.PI, stage: 'L6', odd: 'legs', armor: ['helmet', 'vest'], helmet: 'riot' },   // 1.12.0 #19
   { id: 'Z_UR_C1', room: 'P_URA', x: 126.2, z: 7.6, p: 'jogger', state: 'corpse', yaw: 0.8 },
   { id: 'Z_PL1', room: 'O_PLAZA', x: 140, z: 19.5, p: 'salaryman', yaw: -W, stage: 'L6' },
   { id: 'Z_PL2', room: 'O_PLAZA', x: 146, z: 21.5, p: 'office-woman', yaw: -W, stage: 'L6' },
@@ -88,6 +91,7 @@ export const SPAWNS = [
   { id: 'Z_OF2', room: 'O_OFF', x: 139.5, z: 11.2, p: 'salaryman-rot', yaw: W, stage: 'L7' },
   { id: 'Z_OF3', room: 'O_OFF', x: 131.5, z: 11.5, p: 'office-woman', yaw: W, stage: 'L7', rot: 0.4, riser: true },
   { id: 'Z_OF4', room: 'O_OFF', x: 141.5, z: 2.5, p: 'clerk', yaw: 0, stage: 'L7', armor: ['helmet', 'vest'] },
+  { id: 'Z_AKA', room: 'O_OFF', x: 136.5, z: 10.4, p: 'salaryman', yaw: W, stage: 'L7', odd: 'redhead' },   // 1.12.0 #19
   { id: 'Z_SRV', room: 'O_SRV', x: 147.6, z: 2.6, p: 'burnt', yaw: -W, stage: 'L7' },
   { id: 'Z_SK1', room: 'O_SHOK', x: 138, z: 12.2, p: 'chef', yaw: 0, stage: 'L7', brute: true },
   { id: 'Z_SK2', room: 'O_SHOK', x: 131.5, z: 3, p: 'clerk', yaw: W, stage: 'L7', rot: 0.55, riser: true },

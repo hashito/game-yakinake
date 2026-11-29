@@ -32,6 +32,11 @@ export const LOOT = [
   { id: 'L_MR_N', room: 'S_MROOF', x: 61.0, z: 9.0, item: 'nails', n: 12, on: 'F_MROOF_T', at: 0.3 },
   { id: 'L_YU_N', room: 'S_YAMAURA', x: 54.4, z: 30, item: 'nails', n: 14, on: 'F_YAMAURA_S', at: 0.5 },
   { id: 'L_HI_B', room: 'S_HIROBA', x: 92.2, z: 20.2, item: 'bandage', n: 1, why: 'dropped by the sandbags' },
+  // 1.12.0 (2026-11-29 #18 「回復アイテムをもう少し置く」, tools/heal-budget.mjs): a little more by the hard places - the food court's big one,
+  // the 公民館 fight, the arcade's long walk; the tower's canteen and pharmacy floors (their big ones had nothing on their floor)
+  { id: 'L_MF_K', room: 'S_MFOOD', x: 70.6, z: 9.5, item: 'aidkit', n: 1, on: 'F_MFOOD_SH', at: 0.7, lvl: 'mid' },
+  { id: 'L_KL_B', room: 'S_KLEAD', x: 77.6, z: 37.3, item: 'bandage', n: 1, on: 'F_KLEAD_D', at: 0.3 },
+  { id: 'L_SHO_C', room: 'S_SHOTEN', x: 60.2, z: 16.5, item: 'canned', n: 1, on: 'F_SHOTEN_STALL', at: 0.6 },
   // the police station
   { id: 'L_PL_P', room: 'P_LOBBY', x: 102.4, z: 12.6, item: 'p9', n: 8, on: 'auto_P_LOBBY_0', at: 0.3 },
   { id: 'L_PK_M', room: 'P_KYU', x: 103.2, z: 4.6, item: 'medkit', n: 1, on: 'auto_P_KYU_3', at: 0.5 },
@@ -47,10 +52,13 @@ export const LOOT = [
   { id: 'L_OL_B', room: 'O_LOBBY', x: 130.4, z: 12.6, item: 'bandage', n: 1, on: 'F_O_BENCH' },
   { id: 'L_OB_M', room: 'O_BOSAI', x: 146.6, z: 5.6, item: 'medkit', n: 1, on: 'auto_O_BOSAI_3', at: 0.4 },
   { id: 'L_OF_P', room: 'O_OFF', x: 143.6, z: 12.6, item: 'p9', n: 8, on: 'F_O_OFF_D4', at: 0.75 },
+  { id: 'L_OF_B', room: 'O_OFF', x: 129.4, z: 6, item: 'bandage', n: 1, on: 'F_O_OFF_S', at: 0.4, lvl: 'mid' },   // 1.12.0 #18: the office floor (its pack and the red head)
   { id: 'L_OS_S', room: 'O_SRV', x: 151.0, z: 6.2, item: 'shell', n: 4, on: 'auto_O_SRV_0', at: 0.8 },
   { id: 'L_SK_P', room: 'O_SHOK', x: 134, z: 9, item: 'p9', n: 8, on: 'F_O_SHOK_T2', at: 0.5 },
+  { id: 'L_SK_B', room: 'O_SHOK', x: 134, z: 4, item: 'bandage', n: 1, on: 'F_O_SHOK_T1', at: 0.3 },   // 1.12.0 #18
   { id: 'L_K2_P', room: 'O_KAI2', x: 147.0, z: 9.0, item: 'p9', n: 8, why: 'by a body on the stairs' },
   { id: 'L_YK_P', room: 'O_YAKU', x: 142.8, z: 2.2, item: 'p9', n: 8, on: 'F_O_YAKU_D', at: 0.3 },
+  { id: 'L_YK_B', room: 'O_YAKU', x: 131, z: 1.8, item: 'bandage', n: 1, on: 'F_O_YAKU_S', at: 0.6 },   // 1.12.0 #18: the pharmacy floor
   // the roof: what the last stand needs, on the rescue crates
   { id: 'L_RF_P', room: 'O_ROOF', x: 131.0, z: 2.0, item: 'p9', n: 40, on: 'F_RF_C1' },
   { id: 'L_RF_S', room: 'O_ROOF', x: 143.0, z: 12.4, item: 'shell', n: 12, on: 'F_RF_C4' },

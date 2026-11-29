@@ -501,7 +501,7 @@ export function installStory(ext, G) {
     const L = (id, fn, hint) => ctx.lockDoor(id, fn, hint);
     L('D_SHOBO', () => !has('FIREKEY'));
     L('D_MART_B', () => !G.flags['mart:open']);
-    L('D_MART_K', () => !ctx.state.tasks.includes('T_MARTLOCK'), '搬入口の戸。外から南京錠がかかっている。');
+    L('D_MART_K', () => !ctx.state.tasks.includes('T_MARTLOCK'), '搬入口の戸。内側から、かんぬきと南京錠で留めてある。');   // 1.12.0: the lock is on the storeroom side (plan.json's hint said so; this said 外から)
     L('D_PTSU', () => !ctx.state.tasks.includes('T_GEN'));
     L('D_PBUKI', () => !ctx.state.tasks.includes('T_BUKI'));
     L('D_PRYU', () => !ctx.state.tasks.includes('T_GEN'), '留置場の扉。電気の錠で閉まっている。中で、何かが鉄格子を叩いている。');

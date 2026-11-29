@@ -7,6 +7,26 @@
 //   - the ending says what came of it (one line each)
 // Each is told first (a line at the killing, a sign before the place), so cause and effect can be joined. The state is flags
 // (revenge:<id> = 'wait' -> 'met'; refused:alliance), kept by the save and the log save like every flag (#15).
+// 1.12.0 (director critique of 1.11.0: 「報復を倒した後の余韻が短い」): the one who came back for the other falls - then two thoughts, a
+// little apart (what is seen on the body, what it meant), and something of theirs on the body to look at ([E], marked): a paper that says
+// who they were to each other, read in its own window; the thought after it stays in 手帳, and the ending names it.
+import * as THREE from 'three';
+import { renderDocWindow } from '../kit/paper-doc.js';
+
+const AFTER = {
+  nishina: { lines: ['……仁科くんの手に、店のエプロンの紐が巻きついている。', '店長の仇。それだけを抱えて、ここまで走ってきたんだ。'],
+    label: '仁科くんのポケット', title: '丸福マートのシフト表',
+    text: '十一月の、遅番のシフト表。\n「仁科　22:00〜6:00」の横に、太いペンの書き込み。\n「無理するな。腹が減ったら廃棄の弁当を食え。――権藤」',
+    feeling: '……あの二人は、本当に、親子みたいだったんだ。', end: '仁科くんのポケットには、店長の書き込みのあるシフト表が入っていた。' },
+  gondo: { lines: ['……権藤さんの胸ポケットから、折りたたんだ紙がのぞいている。', '仁科くんのことを、最後まで「うちの子」と呼んでいた。'],
+    label: '権藤さんの胸ポケット', title: '仁科の履歴書（写し）',
+    text: '「志望の動機：家から近いから」\nその下に、赤いペンの字。\n「近いからでいい。来てくれて助かる。――店長」\n角が何度も折られて、柔らかくなっている。',
+    feeling: '私が、あの店の二人を、二人とも終わらせた。', end: '権藤さんの胸ポケットには、仁科くんの履歴書の写しが入っていた。' },
+  mori: { lines: ['……森さんの銃は、撃ち尽くしていた。', '片桐さんの分。最後まで、それだけを言っていた。'],
+    label: '森さんの手帳', title: '森の手帳',
+    text: '「片桐さんに言われたこと」\n・夜は、無線を切らない\n・弾は、数えて撃つ\n・病院の宮下さんを、パトカーで迎えに行く\n最後の行に、二本の横線が引いてある。',
+    feeling: '迎えに行くはずだった人たちを、私は……。', end: '森さんの手帳には、片桐さんに言われたことが書き留めてあった。' },
+};
 const AVENGE = {
   nishina: { for: 'gondo', block: 'P', room: 'P_URA', at: [125, 15, Math.PI], sign: 'P_LOBBY', fight: 'melee',
     run: '仁科が、裏口から走って出ていった。「……店長を。覚えてろ」',
@@ -42,12 +62,46 @@ export function installRevenge(ext, G) {
       G.revengeSeen.push(`run:${who}`);
     }
     if ((id === 'chisato' || id === 'genzo') && !G.flags['refused:alliance']) flag('refused:alliance', id);
+    // the one who came back falls: the aftermath (after the 「……を、殺した。」 of js/ext/factions.js at 1.2 s)
+    if (AFTER[id] && G.flags[`revenge:${id}`] === 'met') {
+      const A = AFTER[id];
+      setTimeout(() => { if (ctx && !ctx.state.ended) ctx.ui.say(A.lines[0], 5.5); }, 4200);
+      setTimeout(() => { if (ctx && !ctx.state.ended) ctx.ui.say(A.lines[1], 5.5); }, 10500);
+      setTimeout(() => keepsake(id), 2600);
+      G.revengeSeen.push(`after:${id}`);
+    }
   });
+  // the keepsake on the body: a box over it to [E], marked (js/ext/marks.js 'keepsake'), gone once read
+  const keeps = new Map();
+  function keepsake(who) {
+    if (!ctx || keeps.has(who) || G.flags[`revenge:${who}:kept`] || !AFTER[who]) return;
+    const p = G.person(who); if (!p || !p.f || !p.f.root) return;
+    const o = p.f.root.position, y = ctx.world.floorY(p.floor || 0);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.5), new THREE.MeshBasicMaterial({ visible: false }));
+    b.position.set(o.x, y + 0.2, o.z); b.name = `keepsake:${who}`;
+    b.userData.interact = { kind: 'keepsake', id: who, label: AFTER[who].label };
+    ctx.world.group.add(b); ctx.world.interactables.push(b); keeps.set(who, b);
+  }
+  const unkeep = (who) => { const b = keeps.get(who); if (!b) return; b.removeFromParent(); const i = ctx.world.interactables.indexOf(b); if (i >= 0) ctx.world.interactables.splice(i, 1); keeps.delete(who); };
+  ext.registerInteract('keepsake', {
+    prompt: (o) => `[E] 調べる：${(AFTER[o.id] || {}).label || ''}`,
+    run: (o) => {
+      const A = AFTER[o.id]; if (!A) return;
+      flag(`revenge:${o.id}:kept`); unkeep(o.id); G.sfx && G.sfx('paper');
+      ctx.wm.open('doc', { title: A.title, size: 'm', render: (el) => renderDocWindow(el, { title: A.title, text: A.text }, { paper: true, onDone: () => ctx.wm.close() }) });
+      const after = () => { if (ctx.wm.isOpen) { setTimeout(after, 300); return; } ctx.monologue(A.feeling, 5); };
+      setTimeout(after, 400);
+      G.revengeSeen.push(`kept:${o.id}`); ctx.save && ctx.save();
+    },
+  });
+  G.keepsakeOf = (who) => keeps.get(who) || null;
   // the sign before the place, then the meeting
   let lastRoom = null;
   ext.registerSystem('yk-revenge', {
     update() {
       if (!ctx || !ctx.state.started || ctx.state.ended) return;
+      // back from a save or a death: the keepsake of one who lies here is still there until read
+      for (const who of Object.keys(AFTER)) if (!keeps.has(who) && G.flags[`revenge:${who}`] === 'met' && G.isDead(who) && !G.flags[`revenge:${who}:kept`] && G.person(who)) keepsake(who);
       const room = ctx.state.room; if (room === lastRoom) return; lastRoom = room;
       for (const [who, A] of Object.entries(AVENGE)) {
         const st = G.flags[`revenge:${who}`]; if (!st || G.isDead(who)) continue;
@@ -77,7 +131,7 @@ export function installRevenge(ext, G) {
   // the ending says what came of it
   const epilogue = () => {
     const out = [];
-    for (const [who, A] of Object.entries(AVENGE)) if (G.flags[`revenge:${who}`] === 'met') out.push(A.end + (G.isDead(who) ? '私は、その人も殺した。' : ''));
+    for (const [who, A] of Object.entries(AVENGE)) if (G.flags[`revenge:${who}`] === 'met') out.push(A.end + (G.isDead(who) ? '私は、その人も殺した。' : '') + (G.flags[`revenge:${who}:kept`] ? AFTER[who].end : ''));
     if (G.flags['refused:alliance']) out.push('署の片桐さんは、病院でのことを知って、私と手を組まなかった。');
     return out.length ? `\n\n${out.join('\n')}` : '';
   };

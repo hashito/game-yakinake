@@ -232,6 +232,8 @@ html[data-gf-no-flash] .yk-status.yk-teach .yk-hpbox { animation: none; }
 .yk-rec-who { margin: 0; font-size: 14px; color: #c9c2ad; }
 .yk-rec-kind { margin: 0; font-size: 14px; color: #e6e0cc; }
 .yk-rec-kind b { display: inline-block; margin-right: 8px; padding: 1px 8px; border-radius: 4px; background: #263a33; color: #d9f2e6; }
+.yk-rec-odd { margin-top: 4px; }
+.yk-rec-odd b { background: #4a2420; color: #f4d6cf; }   /* 1.12.0 #19: the exception, told apart */
 .yk-rec-moves { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .yk-rec-moves li { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-left: 3px solid #d0a640; background: #1d2122; font-size: 14px; color: #e6e0cc; }
 .yk-rec-moves li b { color: #ffd77a; font-size: 15px; }

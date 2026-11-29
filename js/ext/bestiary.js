@@ -3,7 +3,7 @@
 // the work they had, how their body moves now (its kind and its moves, with the tell of each), and how they turned. The ones this run has
 // laid down are marked. Before an ending the button is not there (the profiles tell what happens on the way).
 import { SPAWNS } from './spawns.js';
-import { KINDS, MOVES, PROFILES, profileOf } from './profiles.js';
+import { KINDS, MOVES, PROFILES, TRAITS, profileOf } from './profiles.js';
 
 const KEY = 'yakinake.records';
 const PLACES = [
@@ -32,7 +32,7 @@ export function installBestiary(ext, G) {
     const moves = (P.moves || []).map((m) => `<li><b>${esc(MOVES[m].name)}</b><span>予兆：${esc(MOVES[m].tell)}</span><span>${esc(MOVES[m].text)}</span></li>`).join('');
     const who = [P.age ? `${P.age} 歳` : '', P.job].filter(Boolean).join('・');
     return `<article class="yk-rec${down ? ' down' : ''}"><h4>${esc(P.n || '名前の分からない人')}${down ? '<em>倒した</em>' : ''}</h4><p class="yk-rec-who">${esc(who)}</p>
-      <p class="yk-rec-kind"><b>${esc(K.name)}</b>${esc(K.text)}</p>${moves ? `<ul class="yk-rec-moves">${moves}</ul>` : '<p class="yk-rec-none">特別な動きはない。歩いて、噛む。</p>'}
+      <p class="yk-rec-kind"><b>${esc(K.name)}</b>${esc(K.text)}</p>${P.odd && TRAITS[P.odd] ? `<p class="yk-rec-kind yk-rec-odd"><b>${esc(TRAITS[P.odd].name)}</b>${esc(TRAITS[P.odd].text)}</p>` : ''}${moves ? `<ul class="yk-rec-moves">${moves}</ul>` : '<p class="yk-rec-none">特別な動きはない。歩いて、噛む。</p>'}
       <p class="yk-rec-how">${esc(P.how)}</p></article>`;
   };
   const render = (el) => {

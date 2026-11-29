@@ -30,6 +30,13 @@ export const MOVES = {
   tackle: { name: '押し倒し', tell: '頭を下げ、足で床をこする。', text: '体当たりで押し倒す。倒れると、起きるまで動けない。' },
 };
 
+// 1.12.0 #19: the three the head shot does not answer (js/ext/oddities.js) - the 記録 tells what the game does not say on the way
+export const TRAITS = {
+  headless: { name: '首なし', text: '頭がない。胸の膨らみ（脈を打つ）が体を動かしている。胸を撃てば止まる。ほかの所は、なかなか効かない。' },
+  legs: { name: '脚', text: 'ヘルメットと防弾ベストで、頭と胴は弾が通りにくい。脚はむき出しで、弱い。片脚を壊すと、もう片方も崩れて、這うことしかできなくなる。' },
+  redhead: { name: '赤い頭', text: '腫れた赤い頭は、割ると破裂する。近くにいると浴びて、体を蝕まれる。割れた後の体は、速く、強く、怯まない。胸を撃つか、脚を壊して離れる。' },
+};
+
 // one profile per spawn: n (name), age, job, kind, moves, how (how they turned). A spawn with no profile gets its pattern's default.
 export const PROFILES = {
   // ---- the hospital: one move at a time
@@ -66,6 +73,7 @@ export const PROFILES = {
   Z_SH2: { n: '長尾 勝', age: 57, job: '魚屋', kind: 'heavy', moves: ['swipe'], how: '工事用のヘルメットをかぶって、商店街の入口を守っていた。頭は固いまま、腕の力も残っている。' },
   Z_SH3: { n: '村上 達也', age: 35, job: '焼き鳥屋', kind: 'brisk', moves: ['frenzy'], how: '店に火が回った夜、逃げ遅れた客を中から出した。焼けた体で、今も店の前を歩いている。' },
   Z_SH4: { n: '佐伯 しのぶ', age: 62, job: '呉服屋のおかみ', kind: 'slow', moves: ['pounce'], how: '着物の展示会の夜だった。店の奥に逃げ込み、戸を開けた客に噛まれた。' },
+  Z_KUBI: { n: '戸田 勇', age: 52, job: '商店街の夜回り', kind: 'brisk', moves: ['rake'], odd: 'headless', how: '商店街のシャッターを、一軒ずつ下ろして回っていた。最後の一枚を下ろす時、中から逃げてきた人を通そうとして、自分がその下に残った。首から上は、シャッターの向こうに落ちたまま。噛まれた傷は胸にあり、そこが膨れて、今も脈を打っている。体を動かしているのは、その胸の方だ。' },
   Z_CH1: { n: '白坂 修の兄', age: 70, job: '黎明の会の信者', kind: 'kept', moves: ['rake'], how: '弟の白坂が「お還りさま」と呼び、鎖でつないだ最初の一人。噛まれたのは、会の集まりの夜だった。' },
   Z_CH2: { n: '名前の分からない花嫁', age: 28, job: '式の帰りの花嫁', kind: 'kept', moves: ['pounce'], how: '公民館で式の二次会をしていた。会の人たちは、花嫁を「清い」と言って鎖でつないだ。' },
   Z_CH3: { n: '名前の分からない少女', age: 16, job: '浴衣の少女', kind: 'kept', moves: ['frenzy'], how: '夏祭りの準備に来ていた。会の人たちは、浴衣のまま鎖につないだ。' },
@@ -87,6 +95,7 @@ export const PROFILES = {
   Z_UR2: { n: '井上 美咲', age: 31, job: '夜のジョギングの人', kind: 'runner', moves: ['dash'], how: '毎晩、港まで走っていた。昨夜も、走って逃げきれるはずだった。' },
   Z_UR3: { n: '川口 悠真', age: 16, job: '高校生', kind: 'runner', moves: ['frenzy'], how: '塾の帰り、署に逃げ込もうとした。裏口は、もう閉められていた。' },
   Z_UR4: { n: '前田 健二', age: 37, job: '配達の人', kind: 'runner', moves: ['tackle'], how: '伝票に、この署の宛名。届けに来て、裏の駐車場で噛まれた。ヘルメットはかぶったまま。' },
+  Z_KIDO: { n: '工藤 隼人', age: 27, job: '機動隊員', kind: 'runner', moves: ['tackle'], odd: 'legs', how: '署の裏の駐車場で、盾を捨てて走った。仲間を呼びに行く途中、脚を噛まれた。ヘルメットも防弾ベストも、頭と胴をまだ守っている。守られていないのは、噛まれた脚だけ。その脚で、今もいちばん速く走る。' },
   Z_PL1: { n: '今井 信也', age: 42, job: 'ビルの会社員', kind: 'brisk', moves: ['throw'], how: 'ビルから広場へ逃げ出した。広場の物を投げて群れを止めようとして、囲まれた。' },
   Z_PL2: { n: '上田 彩', age: 26, job: 'ビルの会社員', kind: 'runner', moves: ['dash'], how: '残業の帰りに、ビルの前で倒れた人を助け起こした。' },
   Z_PL3: { n: '名前の分からない男', age: null, job: '長いコートの男', kind: 'heavy', moves: ['swipe'], how: '広場をうろついていた背の高い男。腕が長い。誰なのかは分からない。' },
@@ -99,6 +108,7 @@ export const PROFILES = {
   Z_OF2: { n: '吉岡 誠司', age: 44, job: '営業二課', kind: 'slow', moves: ['vomit'], how: '外回りの帰りに噛まれ、黙って会社に戻った。気分が悪いと言って、机に伏せていた。' },
   Z_OF3: { n: '堀 智子', age: 33, job: '経理部', kind: 'slow', moves: ['ankle'], how: '机の下に隠れていた。隠れたまま倒れ、隠れたまま待っている。' },
   Z_OF4: { n: '坂井 亮介', age: 24, job: '派遣社員', kind: 'heavy', moves: ['tackle'], how: '入館証の日付は昨日。初日の夜に、防災用のヘルメットとベストを着て、同僚を守った。' },
+  Z_AKA: { n: '三好 和彦', age: 46, job: '営業一課の課長', kind: 'slow', moves: ['swipe'], odd: 'redhead', how: '熱があると言って、オフィスのソファで横になっていた。夜のうちに、頭だけが赤く腫れ上がった。中に溜まったものが、頭の骨を内から押している。割れば、それが飛び散る。割れた後の体は、前よりも速く、強い。' },
   Z_SRV: { n: '岩田 俊', age: 41, job: '情報システム部', kind: 'brisk', moves: ['frenzy'], how: 'サーバー室の火を消そうとして、焼けた。焼けながら、噛まれていた。' },
   Z_SK1: { n: '名前の分からない調理人', age: 48, job: '社員食堂の調理人', kind: 'brute', moves: ['throw'], how: '厨房に逃げ込んできた人たちに飯を作っていた。白い帽子のまま、鍋や皿を投げる。' },
   Z_SK2: { n: '中川 美穂', age: 30, job: '総務部', kind: 'slow', moves: ['ankle'], how: '食堂で休憩していた。机の間に倒れたまま、足を待っている。' },

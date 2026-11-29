@@ -14,6 +14,7 @@ import { installFactions } from './factions.js';
 import { installBlocks } from './blocks.js';
 import { installShutter } from './shutter.js';
 import { installMarks } from './marks.js';
+import { installPadlock } from './padlock.js';
 import { installImpacts } from './impacts.js';
 import { installMoves } from './moves.js';
 import { installBestiary } from './bestiary.js';
@@ -43,6 +44,7 @@ export default function (ext, env = {}) {
   installBlocks(ext, G);
   installShutter(ext, G);
   installMarks(ext, G);
+  installPadlock(ext, G);   // 1.12.0: the storeroom's padlock, seen
   installImpacts(ext, G);
   installMoves(ext, G);
   installBestiary(ext, G);

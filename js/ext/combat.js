@@ -351,11 +351,12 @@ export function installCombat(ext, G) {
   const chestOf = (L) => { const r = L.z.root.position; return { x: L.z.pos[0], y: r.y + 1.25, z: L.z.pos[2] }; };
   G.hurt = (dmg, o = {}) => {
     if (!ctx || ctx.state.ended || G.dead) return;
-    if (o.by && o.by.z && !o.through && !G.clearLine(chestOf(o.by))) { G.wallBlocked++; G.emit('hurt:blocked', { by: o.by.def && o.by.def.id, reason: o.reason }); return false; }
+    // 1.12.0 (2026-11-29 #17 「マートの扉を閉めたのに敵が襲ってきます」): o.from - any other source (a person's blow or shot, a burst) - is checked the same way
+    { const src = o.through ? null : o.from || (o.by && o.by.z ? chestOf(o.by) : null); if (src && !G.clearLine(src)) { G.wallBlocked++; G.emit('hurt:blocked', { by: (o.by && o.by.def && o.by.def.id) || o.fromId || null, reason: o.reason }); return false; } }
     // 1.8.0: o.soft - a slow loss (bleeding, the spew): a faint flash, no cry, no shake
     G.hp -= dmg; hurtFlash = o.soft ? Math.max(hurtFlash, 0.3) : 1; regen = 0; if (!o.soft) G.sfx('hurt');
     if (dmg > 0 && !o.soft) { G.shake(Math.min(1, 0.25 + dmg / 30)); if (dmg >= 15) G.sfx('gasp'); }
-    if (dmg > 0) G.emit('hurt', { dmg, reason: o.reason });
+    if (dmg > 0) G.emit('hurt', { dmg, reason: o.reason, by: (o.by && o.by.def && o.by.def.id) || o.fromId || null, grab: !!o.grab });
     if (o.grab && !grab) { const t0 = Math.max(1.7, o.grab + 1.1); grab = { t: t0, t0, by: o.by, n: 0 }; paintGrab(); grabTag.classList.add('on'); G.sfx('gasp'); G.emit('grab:start', {}); }
     hud();
     if (G.hp <= 0) { G.dead = true; G.hp = 0; grab = null; grabTag.classList.remove('on'); ctx.die(o.reason || 'bitten'); }
@@ -426,8 +427,10 @@ export function installCombat(ext, G) {
         blood.style.opacity = String(Math.min(0.95, hurtFlash * 0.75 + low * 0.7 + pulse)); }
       if (reloading > 0) { reloading -= dt; if (reloading <= 0) { const h = heldNow(); if (h.c.gun) { const need = h.c.gun.mag - h.it.loaded; h.it.loaded += G.case.take(h.c.gun.ammo, need); G.sfx('reloaded'); } } }
       if (grab) {
-        grab.t -= dt; G.hp -= dt * 4; if (G.hp <= 0) G.hurt(0, { reason: 'bitten' });
-        if (grab && grab.t <= 0) { freeGrab(false); G.hurt(BITE, { reason: 'bitten' }); G.shake(1, 0.5); if (!G.dead) ctx.ui.say('噛まれた。', 2, { urgent: true }); }
+        // 1.12.0 #17: a hold ends when a shut door (or a wall) comes between: it can't bite through it
+        if (grab.by && grab.by.z && (!grab.by.alive || !G.clearLine(chestOf(grab.by)))) { freeGrab(false); G.emit('grab:free', { cut: true }); }
+        else { grab.t -= dt; G.hp -= dt * 4; if (G.hp <= 0) G.hurt(0, { reason: 'bitten' }); }
+        if (grab && grab.t <= 0) { const by = grab.by; freeGrab(false); G.hurt(BITE, { reason: 'bitten', by }); G.shake(1, 0.5); if (!G.dead) ctx.ui.say('噛まれた。', 2, { urgent: true }); }
         else if (grab) paintGrab();
       }
       lagT -= dt; if (lagT <= 0 && lagHp > G.hp) lagHp = Math.max(G.hp, lagHp - dt * 60);

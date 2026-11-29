@@ -8,6 +8,7 @@ import { KINDS, profileOf } from './profiles.js';
 import { SPAWNS, PATTERNS } from './spawns.js';
 import { corpseLine } from './corpses.js';
 import { dropOf } from './loot.js';
+import { makeOdd } from './oddities.js';
 
 const ZDIR = new URL('../../assets/zombies/', import.meta.url).href;
 
@@ -196,6 +197,7 @@ export function installZombies(ext, G) {
     L.armor = armoredParts(L);
     for (const p of L.armor) z.parts[p].armor = 1;   // the game's armour rule decides (hitZombie), not the kit's flat factor
     if (def.armor && def.armor.length) addArmorLook(L);
+    L.odd = makeOdd(L, { G, ctx, fx });   // 1.12.0 #19: the three the head shot does not answer (js/ext/oddities.js)
     if (dead) { L.alive = false; setTimeout(() => layBody(L, { quiet: true }), 50); }
     else if (def.sheet && state === 'lie') L.sheet = { g: makeSheet(def), t: 0, placed: false };
     z.on('attack', (e) => {
@@ -204,7 +206,7 @@ export function installZombies(ext, G) {
       G.hurt(e.damage, { grab: e.grab, reason: 'bitten', by: L });
     });
     z.on('spit', (e) => { const p = ctx.camera.position; if (Math.hypot(p.x - z.pos[0], p.z - z.pos[2]) < 9 && ctx.floor === L.floor) setTimeout(() => G.hurt(e.damage * 0.6, { reason: 'spit', by: L }), 450); });   // 1.11.0 #12: by - a wall between stops it
-    z.on('explode', () => { const p = ctx.camera.position; G.sfx3d('z-burst', z.root.position); G.emit('zombie:burst', { point: z.root.position.clone().setY(y + 1.0), floorY: y }); if (Math.hypot(p.x - z.pos[0], p.z - z.pos[2]) < 2.6) G.hurt(40, { reason: 'burst' }); });
+    z.on('explode', () => { const p = ctx.camera.position; G.sfx3d('z-burst', z.root.position); G.emit('zombie:burst', { point: z.root.position.clone().setY(y + 1.0), floorY: y }); if (Math.hypot(p.x - z.pos[0], p.z - z.pos[2]) < 2.6 && ctx.floor === L.floor) G.hurt(40, { reason: 'burst', from: { x: z.pos[0], y: y + 1.0, z: z.pos[2] }, fromId: def.id }); });   // 1.12.0 #17: a shut door takes the blast
     z.on('scream', (e) => { G.sfx3d('z-scream', z.root.position); G.noise(new THREE.Vector3(z.pos[0], y, z.pos[2]), e.radius || 14, { floor }); });
     z.on('sound', (e) => {
       const k = e.kind;
@@ -325,7 +327,7 @@ export function installZombies(ext, G) {
       const z = L.z;
       out.push({ kind: 'zombie', id: L.def.id, alive: L.alive && !z.dead, corpse: z.dead, pos: z.root.position, dist: 0,
         raycast: (r) => z.raycast(r), hit: (r, dmg, o = {}) => hitZombie(L, r, dmg, o),
-        aimPoints: () => { const b = z.bones; const pts = []; for (const k of ['head', 'chest']) { if (b[k] && !z.missing.has(k)) { b[k].getWorldPosition(aim); pts.push(aim.clone().setY(aim.y + (k === 'head' ? 0.08 : 0.15))); } } if (!pts.length) pts.push(z.root.position.clone().setY(z.root.position.y + 0.3)); return pts; } });
+        aimPoints: () => { const b = z.bones; const pts = []; for (const k of ['head', 'chest']) { if (k === 'head' && L.odd && (L.odd.noHeadAim || L.odd.burst)) continue; if (b[k] && !z.missing.has(k)) { b[k].getWorldPosition(aim); pts.push(aim.clone().setY(aim.y + (k === 'head' ? 0.08 : 0.15))); } } if (!pts.length) pts.push(z.root.position.clone().setY(z.root.position.y + 0.3)); return pts; } });
     }
     return out;
   };
@@ -352,6 +354,7 @@ export function installZombies(ext, G) {
     }
     const res = z.hit(r, dmg, { ...o, corpse: false });
     if (o.sever && res && res.part && !res.severed && !z.dead && z.parts[res.part] && z.parts[res.part].hp > 0 && res.part !== 'chest') z.hit(res.part, z.parts[res.part].hp + 1);
+    if (L.odd && res && res.part) L.odd.hit(res.part, res);
     // #12: more blood the heavier the weapon (the kit throws a little on every hit already)
     if (res && res.part && fx && G.gore !== 'off') {
       const p = res.point || point || (z.bones[res.part] ? z.bones[res.part].getWorldPosition(tmpV).clone() : null);
@@ -505,8 +508,15 @@ export function installZombies(ext, G) {
   // ---------------------------------------------------------------- every frame
   let syncT = 0;
   const tgt = { position: new THREE.Vector3(), camera: null };
+  // 1.12.0 (2026-11-29 #17): a door being banged on shakes in its frame (seen, not only heard): no body breaks a door, it only bangs
+  const shakes = new Map();
+  G.on('door:bang', (e) => { const d = ctx && ctx.world.doors.get(e.id); if (!d || d.isOpen || !d.look) return; const s = shakes.get(e.id); if (s) { s.t = 0.4; return; } shakes.set(e.id, { o: d.look, x: d.look.position.x, z: d.look.position.z, r: d.look.rotation.z, t: 0.4 }); });
+  G.doorShakes = () => shakes.size;
+  const shakeDoors = (dt) => { for (const [id, s] of shakes) { s.t -= dt; const k = Math.max(0, s.t) / 0.4, w = Math.sin(s.t * 70) * 0.012 * k; s.o.position.x = s.x + w; s.o.position.z = s.z + w; s.o.rotation.z = s.r + w * 0.6; if (s.t <= 0) { s.o.position.x = s.x; s.o.position.z = s.z; s.o.rotation.z = s.r; shakes.delete(id); } } };
   ext.registerSystem('yk-zombies', {
     update(dt) {
+      if (shakes.size) shakeDoors(dt);
+      for (const L of live.values()) if (L.odd && L.z.root.visible) L.odd.tick(dt);
       if (!ctx || !ctx.state.started) return;
       if (fx) fx.update(dt);
       syncT -= dt; if (syncT <= 0 || pending) { syncT = 0.5; G.syncZombies({ budget: 8 }); }
