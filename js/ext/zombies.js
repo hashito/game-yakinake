@@ -91,6 +91,18 @@ export function installZombies(ext, G) {
     while (step && step.r !== fromRoom) { cur = step.r; step = prev.get(cur); }
     return step ? step.d : null;
   }
+  // 1.12.1 (v1121-around: the long way round a shut door): to a door, first a point in front of it on this side, then through - a body
+  // that heads straight for the point past the door slides along the wall and sticks on whatever stands by the gap (a street lamp)
+  function toDoor(d, fromRoom, x, z) {
+    const a = roomById.get(fromRoom) || {}, ax = (a.x || 0) + (a.w || 0) / 2, az = (a.z || 0) + (a.d || 0) / 2;
+    const dx = d.x - ax, dz = d.z - az, horiz = Math.abs(dx) * (a.d || 1) > Math.abs(dz) * (a.w || 1);
+    const half = (d.width || 1.4) / 2, lat = horiz ? Math.abs(z - d.z) : Math.abs(x - d.x), depth = horiz ? Math.abs(x - d.x) : Math.abs(z - d.z);
+    const before = horiz ? [d.x - Math.sign(dx) * 1.1, d.z] : [d.x, d.z - Math.sign(dz) * 1.1];
+    // lined up with the gap (coming to the point in front, it lines up before it gets there: the kit swings at a target it reaches), or in it
+    if (lat < half + 0.1 || (depth < 0.4 && lat < half + 0.6)) return pastDoor(d, fromRoom);
+    return before;
+  }
+  G.nextDoor = (a, b) => { const d = nextDoor(a, b); return d ? d.id : null; };   // tests
   // a point just past the door, into the next room (the body walks through, not into the frame)
   function pastDoor(d, fromRoom) {
     const a = roomById.get(fromRoom) || {}, ax = (a.x || 0) + (a.w || 0) / 2, az = (a.z || 0) + (a.d || 0) / 2;
@@ -106,7 +118,8 @@ export function installZombies(ext, G) {
       const ds = doorsBetween(L.room, r.id).filter(doorOpen);
       const ok = ds.some((d) => Math.hypot(nx - d.x, nz - d.z) < (d.width || 1.4) / 2 + 0.15);
       if (!ok) { z.pos[0] = ox; z.pos[2] = oz; return; }
-      L.room = r.id;
+      // 1.12.1: it is in the next room once 0.25 m into it (on the line it would flip between the two every step)
+      if (Math.min(nx - r.x, r.x + r.w - nx, nz - r.z, r.z + r.d - nz) >= 0.25) L.room = r.id;
     } else L.room = r.id;
     // walls: 0.3 m from the room's sides except in a doorway
     const R = roomById.get(L.room), m = 0.3;
@@ -558,13 +571,13 @@ export function installZombies(ext, G) {
         const near = !same && proom && d < 9 && doorsBetween(L.room, proom.id).some(doorOpen);
         L.alert = Math.max(0, L.alert - dt);
         let goal = null, chasing = false;
-        if (same || near || (L.alert > 0 && d < 14)) { chasing = true; L.alert = Math.max(L.alert, same ? 6 : 3); }
+        if (same || near || (L.alert > 0 && (d < 14 || (L.chasing && d < 24)))) { chasing = true; L.alert = Math.max(L.alert, same ? 6 : 3); }   // 1.12.1: once on the hunt, the long way round (out to 24 m) does not end it
         if (chasing && proom) {
           if (L.room === proom.id) goal = [p.x, p.z];
-          else { const dd = nextDoor(L.room, proom.id); goal = dd ? pastDoor(dd, L.room) : null; }
+          else { const dd = nextDoor(L.room, proom.id); goal = dd ? toDoor(dd, L.room, z.pos[0], z.pos[2]) : null; }
         } else if (L.heard && L.alert > 0) {
           const hr = roomAtP(L.heard[0], L.heard[1], fl);
-          if (hr && hr.id === L.room) goal = L.heard; else if (hr) { const dd = nextDoor(L.room, hr.id); goal = dd ? pastDoor(dd, L.room) : null; }
+          if (hr && hr.id === L.room) goal = L.heard; else if (hr) { const dd = nextDoor(L.room, hr.id); goal = dd ? toDoor(dd, L.room, z.pos[0], z.pos[2]) : null; }
         } else {
           // idle: now and then a few steps in its own room
           L.wander -= dt;
@@ -585,6 +598,21 @@ export function installZombies(ext, G) {
             }
           }
         }
+        // 1.12.1 (v1121-around): stuck on the way (a shelf, a lamp by a gap, a corner): no headway for 1.2 s while it has somewhere to go and
+        // is not there - a step aside (left or right, the other way next time) for 0.9 s, then on again
+        if (goal && chasing && !L.mv) {
+          const P = L.prog || (L.prog = { x: z.pos[0], z: z.pos[2], t: 0, side: 1 });
+          if (L.aside && L.aside.t > 0) { L.aside.t -= dt; goal = L.aside.g; }
+          else if ((P.t += dt) > 1.2) {
+            const moved = Math.hypot(z.pos[0] - P.x, z.pos[2] - P.z), far = Math.hypot(goal[0] - z.pos[0], goal[1] - z.pos[2]);
+            if (moved < 0.25 && far > 1.0 && d > 1.8) {
+              const ux = (goal[0] - z.pos[0]) / far, uz = (goal[1] - z.pos[2]) / far; P.side = -P.side;
+              L.aside = { t: 0.9, g: [z.pos[0] - ux * 0.5 + -uz * P.side * 1.6, z.pos[2] - uz * 0.5 + ux * P.side * 1.6] }; goal = L.aside.g;
+            }
+            P.x = z.pos[0]; P.z = z.pos[2]; P.t = 0;
+          }
+        } else if (L.prog) L.prog.t = 0;
+        L.goal = goal; L.chasing = chasing;   // tests (v1121-around)
         const ox = z.pos[0], oz = z.pos[2];
         if (G.moveTick && G.moveTick(L, d, dt, same)) { settle(L, ox, oz); z.root.position.set(z.pos[0], z.root.position.y, z.pos[2]); continue; }   // 1.8.0 #3: one of its ten moves
         if (L.def.brute && bruteTick(L, d, dt, same)) { settle(L, ox, oz); z.root.position.set(z.pos[0], z.root.position.y, z.pos[2]); continue; }

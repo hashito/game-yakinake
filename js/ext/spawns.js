@@ -76,7 +76,7 @@ export const SPAWNS = [
   { id: 'Z_UR2', room: 'P_URA', x: 124, z: 18.5, p: 'jogger', yaw: Math.PI, stage: 'L6' },
   { id: 'Z_UR3', room: 'P_URA', x: 127, z: 12.5, p: 'schoolboy', yaw: Math.PI, stage: 'L6' },
   { id: 'Z_UR4', room: 'P_URA', x: 123, z: 20.5, p: 'rider', yaw: Math.PI, stage: 'L6', armor: ['helmet'] },
-  { id: 'Z_KIDO', room: 'P_URA', x: 125.5, z: 15.5, p: 'riot', yaw: Math.PI, stage: 'L6', odd: 'legs', armor: ['helmet', 'vest'], helmet: 'riot' },   // 1.12.0 #19
+  { id: 'Z_KIDO', room: 'P_URA', x: 123.2, z: 12.4, p: 'riot', yaw: Math.PI, stage: 'L6', odd: 'legs', armor: ['helmet', 'vest'], helmet: 'riot' },   // 1.12.0 #19
   { id: 'Z_UR_C1', room: 'P_URA', x: 126.2, z: 7.6, p: 'jogger', state: 'corpse', yaw: 0.8 },
   { id: 'Z_PL1', room: 'O_PLAZA', x: 140, z: 19.5, p: 'salaryman', yaw: -W, stage: 'L6' },
   { id: 'Z_PL2', room: 'O_PLAZA', x: 146, z: 21.5, p: 'office-woman', yaw: -W, stage: 'L6' },

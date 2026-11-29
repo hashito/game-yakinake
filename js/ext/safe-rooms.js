@@ -7,7 +7,7 @@ export const SAFE = [
   { room: 'S_SNAKA', x: 204.0, z: -23.9, y: 0.81, name: '佐竹工務店の中の間' },
   { room: 'S_MSEC', x: 56.0, z: 6.4, y: 0.78, name: 'マートの警備室' },
   { room: 'S_KMON', x: 67.9, z: 23.1, y: 0.78, name: '公民館の受付' },
-  { room: 'S_YAMA', x: 51.5, z: 23.0, y: 0.92, name: '山とキャンプの店' },
+  { room: 'S_YAMA', x: 53.4, z: 23.0, y: 0.92, name: '山とキャンプの店' },
   { room: 'P_KYU', x: 98, z: 3.2, y: 0.76, name: '署の休憩室' },
   // the car park behind the station, on the way to the tower (on a crate of its own: stand)
   { room: 'P_URA', x: 121.7, z: 11.0, y: 0.72, name: '署の裏の駐車場', stand: true },

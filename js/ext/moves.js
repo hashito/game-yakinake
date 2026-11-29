@@ -254,7 +254,7 @@ export function installMoves(ext, G) {
       z.update(dt, null); return true;
     }
     L.mvCool = (L.mvCool ?? 2 + L.r() * 3) - dt;
-    if (L.mvCool > 0 || !sameFloor(L) || !HOLD.has(z.state) || (G.grabbed && G.grabbed()) || !(same || d < 4)) return false;
+    if (L.mvCool > 0 || !sameFloor(L) || !HOLD.has(z.state) || (G.grabbed && G.grabbed()) || !(same || (d < 4 && (!G.zReach || G.zReach(L))))) return false;   // 1.12.1: not at the player behind a shut door (a move is aimed straight: it would press the body into the door, not round it)
     for (const k of ks) { if (k === 'ambush') continue; if (DEF[k].can(L, d)) { begin(L, k); return true; } }
     return false;
   };

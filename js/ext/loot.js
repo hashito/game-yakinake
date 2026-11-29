@@ -59,6 +59,14 @@ export const LOOT = [
   { id: 'L_K2_P', room: 'O_KAI2', x: 147.0, z: 9.0, item: 'p9', n: 8, why: 'by a body on the stairs' },
   { id: 'L_YK_P', room: 'O_YAKU', x: 142.8, z: 2.2, item: 'p9', n: 8, on: 'F_O_YAKU_D', at: 0.3 },
   { id: 'L_YK_B', room: 'O_YAKU', x: 131, z: 1.8, item: 'bandage', n: 1, on: 'F_O_YAKU_S', at: 0.6 },   // 1.12.0 #18: the pharmacy floor
+  // 1.12.1 (director 1.12.0: 「回復の距離は直線」): measured as the walk (tools/heal-budget.mjs), five hard places were further than they
+  // looked - behind a wall, round a corridor. A heal in each of their rooms
+  { id: 'L_REI_B', room: 'H_REI', x: 26.3, z: 11.6, item: 'bandage', n: 1, on: 'F_REI_DESK', at: 0.4 },   // the morgue: its pack and the corridor's
+  { id: 'L_KS_B', room: 'S_KSHIN', x: 82.2, z: 23, item: 'bandage', n: 1, on: 'F_KSHIN_C', at: 0.5 },   // the cult's pen
+  { id: 'L_KH_B', room: 'S_KHAN', x: 72.3, z: 33.4, item: 'bandage', n: 1, on: 'F_KHAN_B', at: 0.6 },   // the cult's back room (to 妙子)
+  { id: 'L_RYU_B', room: 'P_RYU', x: 96, z: 18, item: 'bandage', n: 1, on: 'F_P_RYU_B', at: 0.5 },   // the cells: the brute and its pack
+  { id: 'L_SHI_B', room: 'P_SHI', x: 111.8, z: 4.2, item: 'bandage', n: 1, on: 'F_P_SHI_D', at: 0.75 },   // the records room, on the way to the armoury
+  { id: 'L_URA_B', room: 'P_URA', x: 123.4, z: 16.4, item: 'bandage', n: 1, why: 'fallen out of the patrol car' },   // the car park: the legs one
   // the roof: what the last stand needs, on the rescue crates
   { id: 'L_RF_P', room: 'O_ROOF', x: 131.0, z: 2.0, item: 'p9', n: 40, on: 'F_RF_C1' },
   { id: 'L_RF_S', room: 'O_ROOF', x: 143.0, z: 12.4, item: 'shell', n: 12, on: 'F_RF_C4' },

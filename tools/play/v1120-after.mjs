@@ -27,6 +27,11 @@ try {
   for (let i = 0; i < 4; i++) { await through(); await T.dismiss(); await sleep(500); }
   await tp(67.6, 13.5, 0); await lookAt(68.6, 1.0, 16); await frames(6); await T.dismiss();
   await shot('storeroom_padlock_from_the_door');
+  // 1.12.1: the bulb is a real light near the door, and never quite out far from it (a light going to 0 and back rebuilt every shader: the
+  // phone's street stalled for seconds)
+  const near = await G('y.padlockLight()'); await tp(40, 3.6, 0); await frames(4); const far = await G('y.padlockLight()');
+  expect(near > 1.5 && far > 0 && far < 0.01, `the storeroom bulb lights for real near (${near}), stays barely on far (${far})`);
+  await tp(67.6, 13.5, 0);
   await G("(g.completeTask('T_MARTLOCK', { quiet: true, noSave: true }), 1)"); await sleep(1200); await T.dismiss();
   expect(JSON.stringify(await G('y.padlock()')) === JSON.stringify({ shut: false, open: true }), 'opened: the padlock hangs open, the bar leans on the wall');
   await through(); await T.dismiss(); await frames(4); await shot('storeroom_padlock_open');

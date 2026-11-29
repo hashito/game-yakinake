@@ -4,7 +4,8 @@
 //     sight a one-line thought names what is seen (never how to fight it);
 //   - 首なし: no head to aim at; the chest stops it in a few pistol rounds, the rest of the body takes far more;
 //   - 脚: pistol rounds glance off the helmet and the vest; a leg taken, the other gives too, and it drags itself, slowly;
-//   - 赤い頭: the head broken bursts - close by it hurts and sickens - and the body goes on, faster and harder; the chest ends it;
+//   - 赤い頭: the head broken swells first (1.12.1: it stops, shrieks, grows - time to step back), then bursts - close by it hurts and
+//     sickens - and the body goes on, faster and harder; the chest ends it;
 //   - the 記録 tells each one's trait.
 //   node tools/play/v1120-odd.mjs [--phone] [--shots D:/yakinake-stages/1120/odd]
 import { open, sleep } from './lib.mjs';
@@ -56,7 +57,7 @@ try {
   await G("(() => { const L = y.liveZombies().find((q) => q.def.id === 'Z_KIDO'); L.alert = 0; L.z.state = 'idle'; return 1; })()");
   s = await state('Z_KIDO');
   expect(s && s.alive && s.looks >= 2 && s.run >= 2.5, `脚: in its armour, a runner (${JSON.stringify(s)})`);
-  await sight('Z_KIDO', 'legs', [125.5, 7.5, 0], [125.5, 15.5], /脚だけ/);
+  await sight('Z_KIDO', 'legs', [124, 6.8, 0], [123.2, 12.4], /脚だけ/);
   const g1 = await hitN('Z_KIDO', 'head', 38, 'pistol'), g2 = await hitN('Z_KIDO', 'chest', 38, 'pistol');
   expect(g1.armor && g2.armor, `脚: a pistol round glances off the helmet and the vest (${JSON.stringify([g1, g2])})`);
   let legHits = 0; for (; legHits < 6; legHits++) { const r = await hitN('Z_KIDO', 'thighL', 38, 'pistol'); if (r.severed || !r.part) { legHits++; break; } }
@@ -76,11 +77,19 @@ try {
   const before = await state('Z_AKA');
   await tp(before.x - 1.8, before.z, -Math.PI / 2, 1); await lookAt(before.x, (await G('g.world.floorY(1)')) + 1.6, before.z);
   await G('(y.onHurt.length = 0, y.hp = 100, 1)');
-  let hh = 0; for (; hh < 8; hh++) { await hitN('Z_AKA', 'head', 38, 'pistol'); if (await G("y.odd.includes('burst:Z_AKA')")) { hh++; break; } }
-  await sleep(400); s = await state('Z_AKA');
+  await G("(y.on('odd:swell', (e) => y.odd.push('swell:' + e.id)), 1)");
+  let hh = 0; for (; hh < 8; hh++) { await hitN('Z_AKA', 'head', 38, 'pistol'); if (await G("y.odd.includes('swell:Z_AKA') || y.odd.includes('burst:Z_AKA')")) { hh++; break; } }
+  // 1.12.1: broken, it swells first (stops, shrieks, the head grows and glows) - 1.3 s to step back
+  s = await state('Z_AKA');
+  expect(await G("y.odd.includes('swell:Z_AKA') && !y.odd.includes('burst:Z_AKA')"), `赤い頭: the head broken (${hh} rounds), it swells before it bursts`);
+  expect(s && s.walk === 0 && s.dmg === 0, `赤い頭: swelling, it stands still and does not strike (${JSON.stringify(s)})`);
+  await frames(8); await shot('redhead_swell');
+  await tp(before.x - 4.2, before.z, -Math.PI / 2, 1); await lookAt(before.x, (await G('g.world.floorY(1)')) + 1.6, before.z);
+  for (let i = 0; i < 20 && !(await G("y.odd.includes('burst:Z_AKA')")); i++) await sleep(150);
+  await sleep(300); s = await state('Z_AKA');
   const hurt = await G("y.onHurt.filter((e) => e.reason === 'burst').length");
-  expect(s && s.alive && s.burst, `赤い頭: the head broken (${hh} rounds), it bursts and does not fall (${JSON.stringify(s)})`);
-  expect(hurt > 0, `赤い頭: close by, the burst hurts (${hurt})`);
+  expect(s && s.alive && s.burst, `赤い頭: then it bursts and does not fall (${JSON.stringify(s)})`);
+  expect(hurt === 0, `赤い頭: stepped back in time, the spatter does not reach (${hurt})`);
   expect(s && s.walk > before.walk * 1.5 && s.dmg > before.dmg, `赤い頭: after it, faster and harder (walk ${before.walk} -> ${s && s.walk}, damage ${before.dmg} -> ${s && s.dmg})`);
   await frames(4); await shot('redhead_burst');
   let c = 0; for (; c < 16; c++) { const r = await hitN('Z_AKA', 'chest', 38, 'pistol'); if (r.dead) { c++; break; } }

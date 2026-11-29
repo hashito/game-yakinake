@@ -191,7 +191,13 @@ export function installPeople(ext, G) {
     for (const p of figs.values()) {
       if (p.mode === 'dead' || p.hidden || !p.f.root.visible || p.P.caged) continue;
       const o = p.f.root.position, low = p.mode === 'down' || (p.cover && p.cover.down);
-      const ray = (r) => { const h = low ? p.P.h * 0.58 : hh(p); box.min.set(o.x - 0.28, o.y, o.z - 0.28); box.max.set(o.x + 0.28, o.y + h, o.z + 0.28); const q = r.intersectBox(box, hitP); return q ? { part: q.y > o.y + h - 0.28 ? 'head' : 'chest', dist: q.distanceTo(r.origin), point: q.clone() } : null; };
+      const ray = (r) => { const h = low ? p.P.h * 0.58 : hh(p); box.min.set(o.x - 0.28, o.y, o.z - 0.28); box.max.set(o.x + 0.28, o.y + h, o.z + 0.28); const q = r.intersectBox(box, hitP); if (!q) return null;
+        // 1.12.1: the part is where the round passes the body's middle, not where it enters the box - a round from above into one crouched
+        // in cover entered the box's top and counted as the head (two pistol rounds killed 権藤 past his giving up)
+        const dx = r.direction.x, dz = r.direction.z, hl = dx * dx + dz * dz;
+        const t = hl > 1e-6 ? Math.max(0, ((o.x - r.origin.x) * dx + (o.z - r.origin.z) * dz) / hl) : 0;
+        const ya = Math.min(o.y + h, Math.max(o.y, r.origin.y + r.direction.y * t));
+        return { part: ya > o.y + h - 0.28 ? 'head' : 'chest', dist: q.distanceTo(r.origin), point: q.clone() }; };
       out.push({ kind: 'person', id: p.P.id, name: p.P.name, alive: true, pos: o, guard: guardOf(p),
         raycast: ray,
         // never hit without the player's say-so: a pellet that strays into someone who is not hostile does nothing
@@ -211,6 +217,9 @@ export function installPeople(ext, G) {
     const d = new THREE.Vector3(o.dir ? o.dir[0] : 0, 0, o.dir ? o.dir[2] : 0), kb = 0.25 * (o.force || 0.5);
     if (d.lengthSq() > 1e-6) { d.normalize(); const q = p.f.root.position; losRay.set(new THREE.Vector3(q.x, q.y + 0.6, q.z), d); losRay.far = kb + 0.4; if (!(G.solidMeshes && losRay.intersectObjects(G.solidAlong(losRay.ray, losRay.far), false).length)) q.addScaledVector(d, kb); }
     G.emit('person:hit', { id: p.P.id, before });
+    // 1.12.1: no one dies from standing: a person who was not down yet goes down first (giving up is never skipped); a shot at one who is
+    // down (after the question) kills
+    if (p.hp <= 0 && !o.kill) p.hp = 1;
     if (p.hp <= 0) { lieDown(p); G.emit('person:killed', { id: p.P.id }); return; }
     if (p.hp <= p.max / 3) { p.mode = 'down'; p.cover = null; p.f.anim.play('fear'); G.emit('person:down', { id: p.P.id }); ctx.ui.toast(`${p.P.name}「やめて……もう、やめて」`); }
   }

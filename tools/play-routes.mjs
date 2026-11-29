@@ -83,7 +83,15 @@ async function run(route) {
   // stand 2.4 m from a person, in their room, facing them (their block loads first)
   // stand 1.6-2.4 m from a person, on their room's open side, so nothing stands between
   const stand = async (id) => {
-    await G(`(() => { const p = y.person(${J(id)}); if (!p) return 0; const o = p.f.root.position, R = g.data.plan.rooms.find((r) => r.id === p.room); let dx = R.x + R.w / 2 - o.x, dz = R.z + R.d / 2 - o.z; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L; const k = Math.min(2.4, Math.max(1.6, L)); g.teleport({ x: Math.min(R.x + R.w - 0.5, Math.max(R.x + 0.5, o.x + dx * k)), z: Math.min(R.z + R.d - 0.5, Math.max(R.z + 0.5, o.z + dz * k)), floor: p.floor, yaw: 0 }); return 1; })()`);
+    // 1.12.1: and with a clear line to them - a person behind a shelf (西科 at the mart's middle shelf) is shot round it, not through it
+    await G(`(() => { const p = y.person(${J(id)}); if (!p) return 0; const o = p.f.root.position, R = g.data.plan.rooms.find((r) => r.id === p.room); let dx = R.x + R.w / 2 - o.x, dz = R.z + R.d / 2 - o.z; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L; const k = Math.min(2.4, Math.max(1.6, L));
+      const clamp = (x, z) => [Math.min(R.x + R.w - 0.5, Math.max(R.x + 0.5, x)), Math.min(R.z + R.d - 0.5, Math.max(R.z + 0.5, z))];
+      const cols = g.world.colliders.filter((c) => !c.off && c.box && !c.door && c.box.max.y > o.y + 0.3 && c.box.min.y < o.y + 1.6);
+      const inside = (x, z) => cols.some((c) => x > c.box.min.x - 0.3 && x < c.box.max.x + 0.3 && z > c.box.min.z - 0.3 && z < c.box.max.z + 0.3);
+      const clear = (x, z) => cols.every((c) => { const b = c.box; let t0 = 0, t1 = 1; for (const [a0, a1, lo, hi] of [[x, o.x, b.min.x, b.max.x], [z, o.z, b.min.z, b.max.z]]) { const v = a1 - a0; if (Math.abs(v) < 1e-9) { if (a0 < lo || a0 > hi) return true; continue; } let u = (lo - a0) / v, w = (hi - a0) / v; if (u > w) [u, w] = [w, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, w); } return !(t0 <= t1 && t1 > 0.02 && t0 < 0.9); });
+      let best = clamp(o.x + dx * k, o.z + dz * k);
+      if (!clear(...best)) { const a0 = Math.atan2(dz, dx); outer: for (const r of [k, 1.6, 2.4, 3.0]) for (let i = 0; i < 16; i++) { const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 8; const q = clamp(o.x + Math.cos(a) * r, o.z + Math.sin(a) * r); if (Math.hypot(q[0] - o.x, q[1] - o.z) > 1.2 && !inside(...q) && clear(...q)) { best = q; break outer; } } }
+      g.teleport({ x: best[0], z: best[1], floor: p.floor, yaw: 0 }); return 1; })()`);
   };
   const goTo = async (id, room, x, z, floor = 0) => {
     // blocks load by the stage reached: off the route, the person's block is loaded as the stage would
