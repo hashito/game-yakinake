@@ -3,6 +3,7 @@
 // the real [E] key and the real choices (window.__pref: the option ids this route picks, in order of preference), and checks the
 // ending it must reach. "combat" checks the shooter itself with real keys: a shot to the legs makes a crawler, a shot to the head
 // kills, melee, grab and shove, the case (equip, combine, heal), death -> the last checkpoint with the case as it was.
+// 1.11.0 #9: no confirm before a shot or a blow at a person (the attack route checks there is no question).
 // "offroute" presses things out of order (locked doors, tasks before their needs, a full case) and walks into side rooms.
 // 1.4.0 (#13): E5 / E6 kill a person who was not hostile and go alone (the pilot refuses: step back / take it by force), E7 the mixed
 // way (hostile to the mart, allied with the station); "attack" attacks one of every group off the route: the 「撃つ？」 confirm stops the
@@ -347,12 +348,13 @@ async function run(route) {
       if (!s0) { expect(false, `${A.who} is there to be attacked`); continue; }
       await arm(); await aimAt(A.who); await frames(6);
       for (let k = 0; k < 4 && !(await G("document.getElementById('yk-aimtag').classList.contains('on')")); k++) { await sleep(600); await stand(A.who); await frames(3); await aimAt(A.who); await frames(6); }
-      expect(await G("document.getElementById('yk-aimtag').classList.contains('on')"), `${A.who}: the sights say 「（撃たない）」 and the weapon drops`);
-      // a shot answered やめる: nothing happens to the person
-      await p.eval("window.__pref = ['no']; 1"); await fireOnce();
+      expect(await G("document.getElementById('yk-aimtag').classList.contains('on')"), `${A.who}: the sights name the person`);
+      // 1.11.0 (2026-11-28 #9 「それでも殴る？などの確認は不要です」): no question - the first shot lands at once
+      const asked0 = await G('window.__chosen.length');
+      await fireOnce(); await sleep(300);
       const s1 = await pState(A.who);
-      expect(s1.hp === s0.hp && s1.mode === s0.mode, `${A.who}: the 「撃つ？」 confirm stopped the shot (hp ${s1.hp}, ${s1.mode})`);
-      expect((await G('window.__chosen.slice(-1)[0]'))?.[1] === 'no', `${A.who}: the confirm was asked`);
+      expect(await G('window.__chosen.length') === asked0, `${A.who}: no 「撃つ？」 question before the shot`);
+      expect(s1.hp < s0.hp || s1.mode !== s0.mode, `${A.who}: the first shot lands at once (hp ${s0.hp} -> ${s1.hp}, ${s1.mode})`);
       await shot(`${A.f}_aim`);
       // 撃つ: the hit turns the group, the others answer
       expect(await shootPerson(A.who, `p.hp < p.max`), `${A.who}: hit after 撃つ`);
@@ -368,7 +370,7 @@ async function run(route) {
       }
       await shot(`${A.f}_hostile`);
       // killed: the body stays, the task they stood in is done by force, the way on is open
-      expect(await shootPerson(A.who, "p.mode === 'dead'"), `${A.who}: killed (the second confirm at the one who gave up) ${JSON.stringify(await pState(A.who))} ${JSON.stringify(await G('window.__chosen.slice(-3)'))}`);
+      expect(await shootPerson(A.who, "p.mode === 'dead'"), `${A.who}: killed (no question at the one who gave up either) ${JSON.stringify(await pState(A.who))} ${JSON.stringify(await G('window.__chosen.slice(-3)'))}`);
       await sleep(600);
       expect(await G(`!!y.flags['dead:${A.who}'] && g.state.tasks.includes(${J(A.task)})`), `${A.who}: dead and ${A.task} done by force`);
       if (A.next) { const why = await G(`(() => { const t = g.data.tasks.find((x) => x.id === ${J(A.next)}); return t.needs.every((n) => g.state.tasks.includes(n)) ? true : 'needs: ' + t.needs.filter((n) => !g.state.tasks.includes(n)).join(','); })()`); expect(why === true, `${A.f}: ${A.next} is not locked behind the dead (${why})`); }

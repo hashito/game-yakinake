@@ -71,7 +71,7 @@ export function installMoves(ext, G) {
       start: (L, M) => { M.t = 1.1; M.n = 0; M.next = 0; },
       act: (L, dt, M) => {
         M.t -= dt; M.next -= dt;
-        if (M.next <= 0 && M.n < 3) { M.n++; M.next = 0.32; spew(L); G.shake && G.shake(0.12, 0.2); if (flat(L) < 4.2 && facing(L, 0.5)) { sick(4 + M.n * 1.5); splash('spew'); G.hurt(Math.round(dmg(L, 0.18)), { reason: 'bitten', soft: true }); } }
+        if (M.next <= 0 && M.n < 3) { M.n++; M.next = 0.32; spew(L); G.shake && G.shake(0.12, 0.2); if (flat(L) < 4.2 && facing(L, 0.5) && (!G.clearLine || G.clearLine({ x: L.z.pos[0], y: L.z.root.position.y + 1.45, z: L.z.pos[2] }))) { sick(4 + M.n * 1.5); splash('spew'); G.hurt(Math.round(dmg(L, 0.18)), { reason: 'bitten', soft: true, by: L }); } }
         return M.t > 0;
       },
     },
@@ -107,7 +107,7 @@ export function installMoves(ext, G) {
       can: (L, d) => d < 1.7 && facing(L, 0.8), tell: 0.6, cool: [5, 8],
       pose: (L) => { L.z.play('grab', { restart: true }); snd('z-groan-4', L); },
       start: (L, M) => { L.z.play('swing', { restart: true }); M.t = 0.5; snd('swing', L); },
-      act: (L, dt, M) => { M.t -= dt; if (!M.hit && M.t < 0.3) { M.hit = true; if (flat(L) < 1.75) { G.hurt(dmg(L, 0.7), { reason: 'bitten', by: L }); bleed(); } } return M.t > 0; },
+      act: (L, dt, M) => { M.t -= dt; if (!M.hit && M.t < 0.3) { M.hit = true; if (flat(L) < 1.75 && G.hurt(dmg(L, 0.7), { reason: 'bitten', by: L }) !== false) bleed(); } return M.t > 0; },
     },
     ambush: {
       // waits where it stands (no wandering, no chase) until the player is close, breathing; then a short rush and a grab
@@ -192,11 +192,19 @@ export function installMoves(ext, G) {
       }
       for (const o of objs) {
         if (!o.on) continue; o.t += dt; const k = Math.min(1, o.t / o.dur);
+        const prev = o.t - dt <= 0 ? o.from.clone() : o.m.position.clone();   // the first frame starts at the hand, not where the last throw ended
         o.m.position.lerpVectors(o.from, o.to, k); o.m.position.y += Math.sin(k * Math.PI) * 0.55; o.m.rotation.x += dt * 9; o.m.rotation.z += dt * 5;
+        // 1.11.0 #12: a thrown thing that meets a wall, a shut door, glass or a solid thing on its way breaks there - nothing reaches the player
+        if (G.clearLine && !G.clearLine(prev, o.m.position, o.t - dt > 0.05)) {   // every frame, the last one too
+          o.on = false; o.m.visible = false; G.wallStops = (G.wallStops || 0) + 1;
+          G.sfx3d && G.sfx3d('chip', prev);
+          if (G.chunkBurst && G.gore !== 'off') G.chunkBurst(prev.clone(), [o.from.x - o.to.x, 0, o.from.z - o.to.z], 6, { cloth: false, speed: 1.5 });
+          continue;
+        }
         if (k >= 1) {
           const p = P(); o.on = false; o.m.visible = false;
           const miss = Math.hypot(p.x - o.to.x, p.z - o.to.z);
-          if (miss < 0.6) { G.hurt(o.dmg, { reason: 'bitten' }); G.shake && G.shake(0.7, 0.35); splash('hit'); }
+          if (miss < 0.6) { G.hurt(o.dmg, { reason: 'bitten', by: o.by, through: true }); G.shake && G.shake(0.7, 0.35); splash('hit'); }   // through: its flight was already checked against the walls
           else if (miss < 1.8) G.shake && G.shake(0.2, 0.2);   // it smashed close by
           G.sfx3d && G.sfx3d('chip', o.m.position);
           if (G.chunkBurst && G.gore !== 'off') G.chunkBurst(o.m.position.clone(), [o.to.x - o.from.x, 0, o.to.z - o.from.z], 8, { cloth: false, speed: 2 });

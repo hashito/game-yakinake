@@ -201,7 +201,7 @@ export function installZombies(ext, G) {
       if (Math.hypot(p.x - z.pos[0], p.z - z.pos[2]) > reach + 0.55 || ctx.floor !== L.floor) return;
       G.hurt(e.damage, { grab: e.grab, reason: 'bitten', by: L });
     });
-    z.on('spit', (e) => { const p = ctx.camera.position; if (Math.hypot(p.x - z.pos[0], p.z - z.pos[2]) < 9 && ctx.floor === L.floor) setTimeout(() => G.hurt(e.damage * 0.6, { reason: 'spit' }), 450); });
+    z.on('spit', (e) => { const p = ctx.camera.position; if (Math.hypot(p.x - z.pos[0], p.z - z.pos[2]) < 9 && ctx.floor === L.floor) setTimeout(() => G.hurt(e.damage * 0.6, { reason: 'spit', by: L }), 450); });   // 1.11.0 #12: by - a wall between stops it
     z.on('explode', () => { const p = ctx.camera.position; G.sfx3d('z-burst', z.root.position); G.emit('zombie:burst', { point: z.root.position.clone().setY(y + 1.0), floorY: y }); if (Math.hypot(p.x - z.pos[0], p.z - z.pos[2]) < 2.6) G.hurt(40, { reason: 'burst' }); });
     z.on('scream', (e) => { G.sfx3d('z-scream', z.root.position); G.noise(new THREE.Vector3(z.pos[0], y, z.pos[2]), e.radius || 14, { floor }); });
     z.on('sound', (e) => {

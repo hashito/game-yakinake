@@ -242,20 +242,15 @@ export function installCombat(ext, G) {
     for (const t of G.targets()) { if (!t.alive) continue; const q = t.raycast(r); if (q && q.dist < wall && (!best || q.dist < best.q.dist)) best = { t, q }; }
     return best && best.t.kind === 'person' ? best : null;
   }
-  // the first shot or blow at a person who is not hostile asks 「撃つ？」 (and once more at one who has given up): a stray click never
-  // hurts anyone, and the violence is plainly the player's choice
-  let asking = false;
+  // 1.11.0 (2026-11-28 #9 「それでも殴る？などの確認は不要です」): no question before a shot or a blow at a person - it simply happens.
+  // The first one at a person who is not hostile (or has given up) still marks them as fair game (G.personOk) so the people's own
+  // reactions run as before, and a short thought says what was done; the violence stays plainly the player's own act.
   function askFirst(melee) {
     const a = personAimed(melee ? 2.6 : 30); if (!a || !a.t.guard) return false;
-    want.fire = false; want.melee = false; if (asking) return true; asking = true;
-    const down = a.t.guard === 'ask-down', act = melee ? '殴る' : '撃つ';
-    const text = down ? `${a.t.name}さんは、降参している。それでも、${act}？` : `${a.t.name}さんに、武器を向けている。本当に${act}？`;
-    ctx.choose({ who: '私', text, options: [{ id: 'no', label: 'やめる', primary: true }, { id: 'yes', label: down ? `それでも、${act}` : act }] }).then((v) => {
-      asking = false;
-      if (v === 'yes') { G.personOk(a.t.id, down); G.emit('person:confirmed', { id: a.t.id, down }); ctx.ui.say(down ? 'もう、止まれない。' : '撃てば、もう戻れない。', 2.4); }
-      try { ctx.fp.lock(); } catch (e) { /* no lock */ }
-    });
-    return true;
+    const down = a.t.guard === 'ask-down';
+    G.personOk(a.t.id, down); G.emit('person:confirmed', { id: a.t.id, down, asked: false });
+    ctx.ui.say(down ? 'もう、止まれない。' : (melee ? '振り上げた。もう、戻れない。' : '引き金を引いた。もう、戻れない。'), 2.4);
+    return false;
   }
   G.askFirst = askFirst;
   function shoot() {
@@ -324,8 +319,29 @@ export function installCombat(ext, G) {
   };
   let shakeT = 0, shakeK = 0; const shakeOff = { y: 0, p: 0 };
   G.shake = (k, t = 0.35) => { shakeK = Math.max(shakeK, k * (ctx && ctx.calm ? 0.3 : 1)); shakeT = Math.max(shakeT, t); };
+  // 1.11.0 (2026-11-28 #12 「壁貫通で攻撃してくるのは無しにしてください」): a blow, a grab, a spit or a spew lands only with a clear line from the
+  // body to the player at the moment it lands - a wall, a shut door, a pane of glass or a solid thing (a collider at chest height, not
+  // switched off) between them stops it. G.clearLine(from, to?) is that test; G.wallBlocked counts the blows a wall took.
+  const lineRay = new THREE.Ray(), lineHit = new THREE.Vector3(), tall = new THREE.Box3(), up = new THREE.Vector3(0, 1.6, 0);
+  G.clearLine = (from, to, strict) => {   // strict (a thing in flight): a point inside a wall is blocked too (a fast thing can stop a frame inside a thin wall)
+    if (!ctx) return true;
+    const c = to || ctx.camera.position, a = new THREE.Vector3(from.x, from.y, from.z), b = new THREE.Vector3(c.x, c.y - (to ? 0 : 0.35), c.z);
+    const d = a.distanceTo(b); if (d < 0.05) return true;
+    lineRay.origin.copy(a); lineRay.direction.copy(b).sub(a).normalize();
+    for (const col of ctx.world.colliders) {
+      if (col.off || !col.box) continue;
+      // a full-height thing (a wall, a door) is taken up to the ceiling: the wall over a door, the lintel, has no collider of its own
+      const bx = col.box.max.y - col.box.min.y > 1.8 ? tall.copy(col.box).expandByVector(up) : col.box;
+      if (bx.containsPoint(a) || bx.containsPoint(b)) { if (strict) return false; continue; }   // the body or the player stands in its edge: not between them
+      if (lineRay.intersectBox(bx, lineHit) && lineHit.distanceTo(a) < d - 0.05) return false;
+    }
+    return true;
+  };
+  G.wallBlocked = 0;
+  const chestOf = (L) => { const r = L.z.root.position; return { x: L.z.pos[0], y: r.y + 1.25, z: L.z.pos[2] }; };
   G.hurt = (dmg, o = {}) => {
     if (!ctx || ctx.state.ended || G.dead) return;
+    if (o.by && o.by.z && !o.through && !G.clearLine(chestOf(o.by))) { G.wallBlocked++; G.emit('hurt:blocked', { by: o.by.def && o.by.def.id, reason: o.reason }); return false; }
     // 1.8.0: o.soft - a slow loss (bleeding, the spew): a faint flash, no cry, no shake
     G.hp -= dmg; hurtFlash = o.soft ? Math.max(hurtFlash, 0.3) : 1; regen = 0; if (!o.soft) G.sfx('hurt');
     if (dmg > 0 && !o.soft) { G.shake(Math.min(1, 0.25 + dmg / 30)); if (dmg >= 15) G.sfx('gasp'); }
@@ -333,6 +349,7 @@ export function installCombat(ext, G) {
     if (o.grab && !grab) { const t0 = Math.max(1.7, o.grab + 1.1); grab = { t: t0, t0, by: o.by, n: 0 }; paintGrab(); grabTag.classList.add('on'); G.sfx('gasp'); G.emit('grab:start', {}); }
     hud();
     if (G.hp <= 0) { G.dead = true; G.hp = 0; grab = null; grabTag.classList.remove('on'); ctx.die(o.reason || 'bitten'); }
+    return true;   // 1.11.0: landed (false when a wall took it)
   };
   // 1.7.0 (2026-11-27 #7 「ダメージを食らったら回復方法のチュートリアルを入れるべき」): the first time the body is hurt, a small card opens under
   // the body bar (the bar itself glows): how to mend - [H] on a computer, a tap on the body bar on a phone - what it uses (bandages, the aid set,
@@ -383,8 +400,8 @@ export function installCombat(ext, G) {
         sway.x += (lagX + Math.sin(sway.phase) * 7 * step - sway.x) * k;
         sway.y += (Math.abs(Math.cos(sway.phase)) * 9 * step - sway.y) * k; }
       if ((aimT -= dt) <= 0) { aimT = 0.12; const a = !busy && personAimed(14); aimAt = a && a.t.guard ? a.t : null;
-        aimTag.textContent = aimAt ? (aimAt.guard === 'ask-down' ? `${aimAt.name}さんは、降参している` : `${aimAt.name}さん（撃たない）`) : ''; aimTag.classList.toggle('on', !!aimAt); }
-      lowK += ((aimAt ? 1 : 0) - lowK) * Math.min(1, dt * 8);
+        aimTag.textContent = aimAt ? (aimAt.guard === 'ask-down' ? `${aimAt.name}さんは、降参している` : `${aimAt.name}さん`) : ''; aimTag.classList.toggle('on', !!aimAt); }
+      lowK += (0 - lowK) * Math.min(1, dt * 8);   // 1.11.0 #9: the weapon no longer drops at a person (no question either): the tag only names them
       if (rig) { rig.root.position.y = -0.11 * lowK; rig.root.rotation.x = -0.6 * lowK; }
       if (rig) { const h = heldNow(), id = h.it ? h.it.id : 'hands'; rig.update(dt, { swayX: sway.x, swayY: sway.y, kick: kick * (KICK[id] || 1) / 1.6, swing, strike: STRIKE[id] || 'shove', reload: reloading > 0 ? 1 - reloading / reloadMax : 0, light: !!ctx.lightOn, flash: flashT > 0, level: ctx.lightOn ? 0.92 : 0.62 }); }
       // the red edge: a flash on every hurt, and a rim that deepens as the life goes (pulsing with the heart under 30)
