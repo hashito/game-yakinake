@@ -105,6 +105,7 @@ async function run(route) {
       await G('(y.hp = 100, y.dead = false, 1)'); await arm(); if (i % 3 === 2) { await stand(id); await frames(2); } await aimAt(id); await fireOnce(); await key('KeyR'); await sleep(150);
     }
     await p.eval(`window.__pref = ${keep}; 1`);
+    if (!(await G(`(() => { const p = y.person(${J(id)}); return !p || (${until}); })()`))) log('not shot', id, JSON.stringify(await G(`(() => { const p = y.person(${J(id)}); const c = g.camera.position; return p ? { mode: p.mode, hp: p.hp, hid: !!p.hidden, at: [+p.f.root.position.x.toFixed(1), +p.f.root.position.z.toFixed(1)], cam: [+c.x.toFixed(1), +c.z.toFixed(1)], held: (y.held().it || {}).id, room: g.state.room } : null; })()`)));
     return G(`(() => { const p = y.person(${J(id)}); return !p || (${until}); })()`);
   };
   // fight off whoever is hostile now (the ones who fight or shoot) until they give up

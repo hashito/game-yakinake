@@ -42,6 +42,7 @@ try {
     await shot(`move_${k}_tell`);
     await sleep(k === 'throw' ? 2600 : 1900);
     const hp = await G('Math.round(y.hp)'), bl = await G('y.bleeding()');
+    if (hp >= 100) log(k, 'not landed', JSON.stringify(await G(`({ blocked: y.wallBlocked, s: (() => { const L = y.liveZombies().find((q) => q.def.id === '${id}'); return L ? { st: L.z.state, mv: L.mv && L.mv.k, ph: L.mv && L.mv.ph, x: +L.z.pos[0].toFixed(2), z: +L.z.pos[2].toFixed(2), cx: +g.camera.position.x.toFixed(2), cz: +g.camera.position.z.toFixed(2), alive: L.alive } : null; })() })`)));
     expect(hp < 100, `${k}: it lands on a player who stands still (hp ${hp}${k === 'rake' ? ', bleed ' + bl.bleed : ''}${k === 'vomit' ? ', sick ' + bl.sick : ''})`);
     if (k === 'rake') expect(bl.bleed > 0, 'rake: the scratch bleeds');
     if (k === 'vomit') expect(bl.sick > 0, 'vomit: the spew sickens');

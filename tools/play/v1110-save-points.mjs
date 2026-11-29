@@ -78,7 +78,9 @@ try {
     expect(changed.length >= 5, `${P.id}: the world changed after the save (${changed.join(', ')})`);
     await dieAndBack();
     const back = await G(PRINT);
-    const diff = Object.keys(before).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(back[k]));
+    // the body is whole again after a death (the one thing that is not as it was: a low hp kept would start a run of deaths)
+    expect(back.hp === 100, `${P.id}: back from a death the body is whole (hp ${back.hp})`);
+    const diff = Object.keys(before).filter((k) => k !== 'hp' && JSON.stringify(before[k]) !== JSON.stringify(back[k]));
     expect(!diff.length, `${P.id}: back at the save, everything as it was${diff.length ? ` - differs: ${diff.map((k) => `${k} (save ${JSON.stringify(before[k]).slice(0, 140)} / now ${JSON.stringify(back[k]).slice(0, 140)})`).join('; ')}` : ''}`);
     await T.dismiss(); await shot(`${P.id}_back`);
     log(P.id, 'ok', JSON.stringify({ tasks: back.tasks.length, flags: back.flags.length, hp: back.hp, held: back.held, dead: back.dead }));

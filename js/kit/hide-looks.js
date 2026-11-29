@@ -1,4 +1,4 @@
-/* game-kit 795fc9be: js/hide-looks.js — edit in game-kit and run tools/kit-sync.js */
+/* game-kit bb1d9c0e: js/hide-looks.js — edit in game-kit and run tools/kit-sync.js */
 // Hiding places you can see (standard 1.10.13, rule G7 "隠れる場所は、見て隠れ場所と分かる物にする"; feedback 2026-11-03 出口はこちらです
 // 「棚の隙間に隠れるの分かりづらい。ロッカーとかおいて」). plan.hides[i].look builds the thing at the hide spot (x, z = its centre):
 //   'locker'   a grey steel locker, a louvre at eye height to peek through (offices, stations, schools, plant rooms)
@@ -84,5 +84,7 @@ export function buildHideLook(h, room) {
   if (room && h.yaw == null && kind !== 'oshiire') { const c = clampInRoom(room, g.position.x, g.position.z, yaw); g.position.x = c.x; g.position.z = c.z; }
   const rest = h.open || kind === 'oshiire' ? 0 : 1;   // a locker / cabinet stands shut (1.36.0); an oshiire keeps its open fusuma
   setShut(rest);
-  return { group: g, solids, setShut, front, rest };
+  // 1.41.0 (出口はこちらです 2026-11-28 #10 「ロッカーの中で壁が貫通しています」): the hide spot (h.x, h.z) is where the plan put it, the look may
+  // stand forward of it (backClear / clampInRoom). cx / cz / yaw: where the body goes inside and which way the door faces (monster-std)
+  return { group: g, solids, setShut, front, rest, cx: g.position.x, cz: g.position.z, yaw };
 }

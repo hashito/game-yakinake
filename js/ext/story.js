@@ -111,7 +111,7 @@ export function installStory(ext, G) {
       await c.hold(() => showDeath(c, D.text || '噛まれた。', sub, { ...D, retry: '再開' }));
       G.dead = false; G.hp = 100;
       if (inRoof || c.testMode) { c.respawn(); G.hud && G.hud(); try { c.fp.lock(); } catch (e) { /* no lock */ } return; }
-      if (log) { c.store.save(log); c.start({ restart: true, resume: true, skipIntro: true, quiet: true }); }
+      if (log) { c.store.save(log); G.fromDeath = true; c.start({ restart: true, resume: true, skipIntro: true, quiet: true }); }
       else c.start({ restart: true, skipIntro: true });
       G.emit('resumed', { from: log ? 'log' : 'start' });
     },
@@ -450,7 +450,7 @@ export function installStory(ext, G) {
     const cam = ctx.camera, h = headOf(L); to.copy(h).sub(cam.position); const d = to.length(); if (d > max || d < 0.5) return false;
     cam.getWorldDirection(fwd); const wide = WIDE[L.def && L.def.id]; if (fwd.angleTo(to) > (wide && d < 6 ? wide : 0.6)) return false;   // in the eyes' cone (35°): one seen from the corner of the eye, in a door frame, counts
     ray.set(cam.position, to.clone().normalize()); ray.far = d - 0.4;
-    return !(G.solidMeshes && ray.intersectObjects(G.solidMeshes(), false).some((h) => !(h.object.material && h.object.material.transparent)));   // seen through glass (the treatment room's glass door)
+    return !(G.solidMeshes && ray.intersectObjects(G.solidAlong ? G.solidAlong(ray.ray, ray.far) : G.solidMeshes(), false).some((h) => !(h.object.material && h.object.material.transparent)));   // seen through glass (the treatment room's glass door)
   };
   G.spotted = (id) => spotted.has(id);
   const spot = (dt) => {
@@ -458,6 +458,8 @@ export function installStory(ext, G) {
     if (looking > 0 || !G.liveZombies) return;
     for (const L of G.liveZombies()) {
       const id = L.def && L.def.id; if (!id || spotted.has(id)) continue;
+      // 1.11.0 #16: no sight rays for the far ones (the fog hides them; 31 on the street cast every 0.1 s)
+      if (L.z && L.z.pos && Math.abs(L.z.pos[0] - ctx.camera.position.x) + Math.abs(L.z.pos[2] - ctx.camera.position.z) > 30) { dwell.delete(id); continue; }
       if (!inSight(L)) { dwell.delete(id); continue; }
       const t = (dwell.get(id) || 0) + 0.1; dwell.set(id, t); if (t < (WIDE[id] ? 0.15 : 0.25)) continue;
       spotted.add(id); G.emit('zombie:spotted', { id });

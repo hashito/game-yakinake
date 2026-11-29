@@ -17,7 +17,9 @@ export function installZombies(ext, G) {
   G.killed = new Set();
   G.killedAt = {};   // 1.4.0 #4: where each one fell (the bodies stay where they fell, after a save and a death too)
   let ctx = null, fx = null, rooms = [], roomById = new Map(), doorList = [];
-  const touch = () => (ctx && ctx.isTouch) || matchMedia('(pointer: coarse)').matches;
+  // 1.11.0 #16: the coarse-pointer query once a second, not per body per frame (matchMedia showed in the profile)
+  let coarse = null, coarseAt = -1e9;
+  const touch = () => { if (ctx && ctx.isTouch) return true; const t = performance.now(); if (t - coarseAt > 1000) { coarse = matchMedia('(pointer: coarse)').matches; coarseAt = t; } return coarse; };
   const MAX = () => (touch() ? 12 : 15);
   const RADIUS = 26;
 
@@ -264,13 +266,24 @@ export function installZombies(ext, G) {
     if (def.until && st.tasks.includes(def.until)) return false;
     return true;
   };
-  G.syncZombies = () => {
-    if (!ctx || !pats.size) return;
+  // 1.11.0 (2026-11-28 #16 重たい): in play the new ones are built a few at a time (8 ms a frame, the nearest first): a stage that woke ten
+  // of them built all in one frame (a 230-450 ms stop on the way into the street). A call without a budget (a save gone back to, a reset,
+  // a test) builds them all at once as before.
+  let pending = 0;
+  G.syncZombies = (o = {}) => {
+    if (!ctx || !pats.size) return 0;
+    const want = [];
     for (const def of SPAWNS) {
       const ok = wanted(def), L = live.get(def.id);
-      if (ok && !L) spawn(def); else if (!ok && L && L.alive) despawn(def.id);
+      if (ok && !L) want.push(def); else if (!ok && L && L.alive) despawn(def.id);
     }
+    if (o.budget && want.length > 1) { const c = ctx.camera.position; want.sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z)); }
+    const t0 = performance.now(); let k = 0;
+    for (const def of want) { if (o.budget && k > 0 && performance.now() - t0 > o.budget) break; spawn(def); k++; }
+    pending = want.length - k;
+    return pending;
   };
+  G.zombiesPending = () => pending;
   // the helmet, the vest, the pads: dark boxes on the bones (so the armour is seen before it is hit)
   const armorMat = new THREE.MeshLambertMaterial({ color: 0x2a3036 }); armorMat.name = 'yk-armor';
   const helmetMat = new THREE.MeshLambertMaterial({ color: 0xd8b020 }); helmetMat.name = 'yk-helmet';
@@ -496,7 +509,7 @@ export function installZombies(ext, G) {
     update(dt) {
       if (!ctx || !ctx.state.started) return;
       if (fx) fx.update(dt);
-      syncT -= dt; if (syncT <= 0) { syncT = 0.5; G.syncZombies(); }
+      syncT -= dt; if (syncT <= 0 || pending) { syncT = 0.5; G.syncZombies({ budget: 8 }); }
       const cam = ctx.camera, p = cam.position, fl = ctx.floor || 0;
       const busy = (ctx.blocked && ctx.blocked()) || ctx.state.ended || G.dead;
       const proom = roomAtP(p.x, p.z, fl);
@@ -504,6 +517,10 @@ export function installZombies(ext, G) {
       const list = [...live.values()].filter((L) => L.floor === fl).map((L) => ({ L, d: Math.hypot(L.z.pos[0] - p.x, L.z.pos[2] - p.z) })).sort((a, b) => a.d - b.d);
       for (const L of live.values()) if (L.floor !== fl) { L.z.root.visible = false; L.z.root.matrixWorldAutoUpdate = false; }
       let shown = 0, bodies = 0;
+      // 1.11.0 (2026-11-28 #16 重たい): the far ones that are not after the player, and the dead out of reach, are moved and posed every
+      // 2nd-4th frame with the time summed up (the same speed; 31 on the street were all updated every frame)
+      const frame = (G.zFrame = (G.zFrame || 0) + 1);
+      const lod = (L, every) => { L.lodAcc = (L.lodAcc || 0) + dt; if (L.lodSeed == null) L.lodSeed = [...String(L.def.id)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 997, 7) % 12; if ((frame + L.lodSeed) % every) return 0; const a = Math.min(0.3, L.lodAcc); L.lodAcc = 0; return a; };
       for (const { L, d } of list) {
         // the bodies on the floor have their own count (they do not push the living out of sight)
         const lying = !L.alive || (L.z.lying && L.z.lying() && L.rising == null);
@@ -514,7 +531,7 @@ export function installZombies(ext, G) {
         if (L.sheet) sheetTick(L, dt); if (!on) continue; if (lying) bodies++; else shown++;
         const z = L.z;
         if (busy) { z.update(0, null); continue; }   // a talk or a mini game: everything holds still
-        if (!L.alive) { z.update(dt, null); continue; }
+        if (!L.alive) { const a = d > 10 ? lod(L, 4) : dt; if (a) z.update(a, null); continue; }
         if (L.def.riser && (L.rising != null || (z.lying && z.lying()))) { riserTick(L, d, dt); z.update(dt, null); continue; }
         if (L.def.chained && !G.flags['cult:loose']) { z.update(dt, null); z.pos[0] = L.home[0]; z.pos[2] = L.home[1]; continue; }   // on its chain
         // what it walks to: the player in the same room (or seen through an open door close by), the place of a noise, or its own room
@@ -553,8 +570,10 @@ export function installZombies(ext, G) {
         if (G.moveTick && G.moveTick(L, d, dt, same)) { settle(L, ox, oz); z.root.position.set(z.pos[0], z.root.position.y, z.pos[2]); continue; }   // 1.8.0 #3: one of its ten moves
         if (L.def.brute && bruteTick(L, d, dt, same)) { settle(L, ox, oz); z.root.position.set(z.pos[0], z.root.position.y, z.pos[2]); continue; }
         if (L.charge > 0) { z.update(dt, { camera: cam }); settle(L, ox, oz); z.root.position.set(z.pos[0], z.root.position.y, z.pos[2]); continue; }
-        if (goal) { tgt.position.set(goal[0], p.y, goal[1]); tgt.camera = cam; z.update(dt, tgt); if (L.wp && !chasing && Math.hypot(goal[0] - z.pos[0], goal[1] - z.pos[2]) < 0.6) L.wp = null; }
-        else { tgt.camera = cam; z.update(dt, { camera: cam }); }
+        const every = !chasing && !(L.alert > 0) ? (d > 20 ? 3 : d > 12 ? 2 : 1) : 1, step = every > 1 ? lod(L, every) : dt;
+        if (!step) continue;
+        if (goal) { tgt.position.set(goal[0], p.y, goal[1]); tgt.camera = cam; z.update(step, tgt); if (L.wp && !chasing && Math.hypot(goal[0] - z.pos[0], goal[1] - z.pos[2]) < 0.6) L.wp = null; }
+        else { tgt.camera = cam; z.update(step, { camera: cam }); }
         settle(L, ox, oz);
         z.root.position.set(z.pos[0], z.root.position.y, z.pos[2]);
         // groan now and then while it hunts

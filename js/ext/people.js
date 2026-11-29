@@ -209,7 +209,7 @@ export function installPeople(ext, G) {
     if (before === 'down') { if (p.hp <= 0) { lieDown(p); G.emit('person:killed', { id: p.P.id }); } return; }
     // the knock-back never pushes a person into a shelf or a wall (a shot could no longer reach them there)
     const d = new THREE.Vector3(o.dir ? o.dir[0] : 0, 0, o.dir ? o.dir[2] : 0), kb = 0.25 * (o.force || 0.5);
-    if (d.lengthSq() > 1e-6) { d.normalize(); const q = p.f.root.position; losRay.set(new THREE.Vector3(q.x, q.y + 0.6, q.z), d); losRay.far = kb + 0.4; if (!(G.solidMeshes && losRay.intersectObjects(G.solidMeshes(), false).length)) q.addScaledVector(d, kb); }
+    if (d.lengthSq() > 1e-6) { d.normalize(); const q = p.f.root.position; losRay.set(new THREE.Vector3(q.x, q.y + 0.6, q.z), d); losRay.far = kb + 0.4; if (!(G.solidMeshes && losRay.intersectObjects(G.solidAlong(losRay.ray, losRay.far), false).length)) q.addScaledVector(d, kb); }
     G.emit('person:hit', { id: p.P.id, before });
     if (p.hp <= 0) { lieDown(p); G.emit('person:killed', { id: p.P.id }); return; }
     if (p.hp <= p.max / 3) { p.mode = 'down'; p.cover = null; p.f.anim.play('fear'); G.emit('person:down', { id: p.P.id }); ctx.ui.toast(`${p.P.name}「やめて……もう、やめて」`); }
@@ -219,7 +219,7 @@ export function installPeople(ext, G) {
   /** the ones who cannot fight run from the player, then crouch and plead */
   G.flee = (id) => { const p = figs.get(id); if (p && p.mode !== 'dead' && p.mode !== 'down') { p.mode = 'flee'; p.fleeT = 0; } };
   const losRay = new THREE.Raycaster();
-  const canSee = (o, cam) => { const from = new THREE.Vector3(o.x, o.y + 1.45, o.z), to = cam.clone().sub(from), L = to.length(); losRay.set(from, to.normalize()); losRay.far = L - 0.3; return !(G.solidMeshes && losRay.intersectObjects(G.solidMeshes(), false).length); };
+  const canSee = (o, cam) => { const from = new THREE.Vector3(o.x, o.y + 1.45, o.z), to = cam.clone().sub(from), L = to.length(); losRay.set(from, to.normalize()); losRay.far = L - 0.3; return !(G.solidMeshes && losRay.intersectObjects(G.solidAlong(losRay.ray, losRay.far), false).length); };   // 1.11.0 #16: the solids near the line only
 
   ext.registerSystem('yk-people', {
     update(dt) {

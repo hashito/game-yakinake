@@ -40,16 +40,28 @@ export function installMarks(ext, G) {
     G.marks = () => [...marks.entries()].filter(([o]) => o.parent && ctx.world.interactables.includes(o)).map(([o, k]) => ({ id: o.userData.interact.id, kind: o.userData.interact.kind, shown: k.m.visible && o.visible, icon: k.ic.visible }));
     const sight = markSight(THREE, ctx);
     G.on('loot:placed', () => { markAll(); });
+    // 1.11.0 #16: a mark's sight is tested again when the camera has moved 12 cm, 0.2 s has passed or the walls were collected again
+    // (was: every mark's rays twice a frame)
+    let wallsGen = 0;
+    const sightRefresh = () => { sight.refresh(); wallsGen++; };
+    const clearOf = (M) => {
+      const c = ctx.camera.position, now = performance.now();
+      if (M.cg === wallsGen && now - M.ct < 200 && Math.abs(M.cx - c.x) + Math.abs(M.cy - c.y) + Math.abs(M.cz - c.z) < 0.12) return M.cv;
+      M.cv = sight.clear(M.ic); M.cg = wallsGen; M.ct = now; M.cx = c.x; M.cy = c.y; M.cz = c.z;
+      return M.cv;
+    };
     let markT = 0, t = 0;
     const wp = new THREE.Vector3();
     let tickAt = 0;
     tick = (dt) => {
       {
-        tickAt = performance.now(); t += dt; markT -= dt; if (markT <= 0) { markT = 1; markAll(); sight.refresh(); }
+        tickAt = performance.now(); t += dt; markT -= dt; if (markT <= 0) { markT = 1; markAll(); sightRefresh(); }
         const k = 0.5 + 0.5 * Math.sin(t * 3.1);
+        // 1.11.0 (2026-11-28 #16 重たい): one Set of the interactables per tick (was a list search per mark per frame)
+        const live = new Set(ctx.world.interactables);
         for (const [o, M] of marks) {
           if (!o.parent) { M.m.removeFromParent(); marks.delete(o); continue; }
-          const on = ctx.world.interactables.includes(o) && !o.userData.off && o.visible !== false;
+          const on = live.has(o) && !o.userData.off && o.visible !== false;
           M.m.visible = on; if (!on) continue;
           o.getWorldPosition(wp);
           const near = Math.hypot(wp.x - ctx.camera.position.x, wp.z - ctx.camera.position.z);
@@ -57,7 +69,7 @@ export function installMarks(ext, G) {
           M.m.position.copy(wp);
           M.ic.position.y = 0.34 + 0.015 * k;
           M.gl.material.opacity = 0.22 + 0.1 * k;
-          M.ic.visible = sight.clear(M.ic);
+          M.ic.visible = clearOf(M);
         }
       }
     };
@@ -70,8 +82,8 @@ export function installMarks(ext, G) {
       const c = ctx.camera.position;
       // 1.9.0: the walls the sight rays test were collected while far rooms were hidden: with the tick held, or after a jump (a
       // teleport, a door to another area), collect them again before testing
-      if (performance.now() - tickAt > 250 || !wallsAt || wallsAt.distanceToSquared(c) > 2.25) { sight.refresh(); wallsAt = (wallsAt || c.clone()).copy(c); }
-      for (const M of marks.values()) if (M.m.visible && M.ic.visible && !sight.clear(M.ic)) M.ic.visible = false;
+      if (performance.now() - tickAt > 250 || !wallsAt || wallsAt.distanceToSquared(c) > 2.25) { sightRefresh(); wallsAt = (wallsAt || c.clone()).copy(c); }
+      for (const M of marks.values()) if (M.m.visible && M.ic.visible && !clearOf(M)) M.ic.visible = false;
     };
   });
 }

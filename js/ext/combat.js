@@ -86,6 +86,10 @@ export function installCombat(ext, G) {
   const bestRes = (a, b) => { const r = (x) => (!x || !x.part ? 0 : x.killed ? 3 : x.part === 'head' ? 2 : 1); return r(b) > r(a) ? b : a; };
   let shownHp = -1, lagHp = 100, lagT = 0, hudKey = '';
   const nextWeapon = () => { const ws = G.case ? G.case.weapons() : []; if (ws.length < 2) return null; const i = ws.findIndex((w) => w.uid === G.equip); return ws[(i + 1 + ws.length) % ws.length]; };
+  // 1.11.0 (2026-11-28 #16 重たい): the HUD is written only when a value changes - every write each frame woke the kit's HUD layout
+  // (a MutationObserver on the HUD columns: getBoundingClientRect / getComputedStyle of every stack, 7-10% of a frame)
+  const setText = (e, t) => { if (e && e.textContent !== t) e.textContent = t; };
+  const setStyleW = (e, w) => { if (e && e.style.width !== w) e.style.width = w; };
   function hud() {
     const h = heldNow();
     const hp = Math.max(0, Math.round(G.hp));
@@ -97,15 +101,15 @@ export function installCombat(ext, G) {
       el.classList.toggle('yk-mid', hp < 60 && hp > 30); el.classList.toggle('yk-low', hp <= 30);
       el.querySelector('.yk-hp').classList.toggle('low', hp <= 30);
     }
-    el.querySelector('.yk-hp s').style.width = `${Math.max(hp, lagHp)}%`;
+    setStyleW(el.querySelector('.yk-hp s'), `${Math.max(Math.round(hp), Math.round(lagHp))}%`);
     const nx = nextWeapon(), key = `${nx ? nx.uid : ''}|${G.equip}`;
     if (key !== hudKey) {
       hudKey = key;
       const b = el.querySelector('.yk-wnext'); b.hidden = !nx;
       if (nx) { el.querySelector('.yk-wk').textContent = ctx && ctx.isTouch ? '持ち替え' : '[Q]・ホイール'; el.querySelector('.yk-wnx').textContent = `次：${CATALOG[nx.id].name}`; }
     }
-    el.querySelector('.yk-wn').textContent = h.c.name;
-    el.querySelector('.yk-wa').textContent = h.c.gun ? `${h.it.loaded} / ${G.case.count(h.c.gun.ammo)}${reloading > 0 ? '　装填中' : ''}` : '';
+    setText(el.querySelector('.yk-wn'), h.c.name);
+    setText(el.querySelector('.yk-wa'), h.c.gun ? `${h.it.loaded} / ${G.case.count(h.c.gun.ammo)}${reloading > 0 ? '　装填中' : ''}` : '');
     const wid = h.it ? h.it.id : 'hands';
     if (rig && wid !== rigId) { rigId = wid; rig.set(FP_IDS.includes(wid) ? wid : 'hands'); rig.bloody(bloodT > 0 ? 1 : 0); }
   }
@@ -229,7 +233,7 @@ export function installCombat(ext, G) {
   let wallNormal = null, wallObj = null, wallPoint = null;
   const wallHit = (r, far) => {
     ray.ray.copy(r); ray.far = far;
-    const hits = ray.intersectObjects(G.solidMeshes(), false);
+    const hits = ray.intersectObjects(G.solidAlong ? G.solidAlong(ray.ray, far) : G.solidMeshes(), false);   // 1.11.0 #16: the solids near the ray only
     wallNormal = hits.length && hits[0].face ? hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld) : null;
     wallObj = hits.length ? hits[0].object : null; wallPoint = hits.length ? hits[0].point.clone() : null;
     return hits.length ? hits[0].distance : far;
@@ -238,8 +242,14 @@ export function installCombat(ext, G) {
   function personAimed(maxD) {
     const cam = ctx.camera; cam.getWorldDirection(fwd);
     const r = new THREE.Ray(cam.getWorldPosition(new THREE.Vector3()), fwd.clone());
+    // 1.11.0 #16: only the bodies near the line are ray-tested against their meshes, and the walls only when a person is among them
+    // (every 0.12 s; on the street it tested three thousand wall meshes and every body each time)
+    const near = (t) => { if (!t.pos) return true; const dx = t.pos.x - r.origin.x, dz = t.pos.z - r.origin.z, h = Math.hypot(r.direction.x, r.direction.z) || 1, along = (dx * r.direction.x + dz * r.direction.z) / h; return along > -0.8 && along < maxD + 1.2 && Math.abs(dx * r.direction.z - dz * r.direction.x) / h < 1.6; };
+    const cand = G.targets().filter((t) => t.alive && near(t));
+    if (!cand.some((t) => t.kind === 'person')) return null;
     const wall = wallHit(r, maxD); let best = null;
-    for (const t of G.targets()) { if (!t.alive) continue; const q = t.raycast(r); if (q && q.dist < wall && (!best || q.dist < best.q.dist)) best = { t, q }; }
+    const lim = Math.min(wall, maxD) + 1.2;
+    for (const t of cand) { if (t.pos) { const dx = t.pos.x - r.origin.x, dz = t.pos.z - r.origin.z, along = dx * r.direction.x + dz * r.direction.z, h = Math.hypot(r.direction.x, r.direction.z) || 1; if (along < -0.8 || along / h > lim || Math.abs(dx * r.direction.z - dz * r.direction.x) / h > 1.6) continue; } const q = t.raycast(r); if (q && q.dist < wall && (!best || q.dist < best.q.dist)) best = { t, q }; }
     return best && best.t.kind === 'person' ? best : null;
   }
   // 1.11.0 (2026-11-28 #9 「それでも殴る？などの確認は不要です」): no question before a shot or a blow at a person - it simply happens.
@@ -375,10 +385,11 @@ export function installCombat(ext, G) {
   G.on('hurt', () => { if (G.hp > 0 && !G.dead) setTimeout(() => { if (!grab && !G.dead) openLesson(); else { const w = setInterval(() => { if (!grab || G.dead) { clearInterval(w); if (!G.dead) openLesson(); } }, 200); } }, 500); });
   G.on('healed', () => closeLesson(true));
   G.on('case:change', () => { if (lessonOpen) paintLesson(); });
-  // 1.11.0 #15: the body is part of the save (a resumed game has the hp it had when the log was written)
+  // 1.11.0 #15: the body is part of the save (a game continued from the title has the hp it had when it was saved)
   ext.registerPersist('yk-body', {
     serialize: () => ({ hp: Math.round(G.hp) }),
-    restore: (s) => { G.hp = s && s.hp > 0 ? Math.min(100, s.hp) : 100; lagHp = G.hp; G.dead = false; },
+    // back from a death the body is whole again (as before 1.11.0: a low hp kept would start a run of deaths); 続きから from the title has it as saved
+    restore: (s) => { G.hp = !G.fromDeath && s && s.hp > 0 ? Math.min(100, s.hp) : 100; G.fromDeath = false; lagHp = G.hp; G.dead = false; },
   });
   ext.on('player:respawn', () => { G.dead = false; G.hp = Math.max(G.hp, 100); grab = null; grabTag.classList.remove('on'); lagHp = 100; hud(); });
   G.grabbed = () => (grab ? { n: grab.n, need: NEED, t: grab.t } : null);

@@ -1,4 +1,4 @@
-/* game-kit 5cc4d509: js/game-core.js — edit in game-kit and run tools/kit-sync.js */
+/* game-kit bb1d9c0e: js/game-core.js — edit in game-kit and run tools/kit-sync.js */
 // The standard bootstrap of a 3D first-person game (docs/standard-3d.md). Wires the standard modules from DATA (game.json + data/*.json):
 //   runtime base  render-presets (renderer, lights, fog, post, quality tiers; the preset may be a name or { base, ...overrides }),
 //                 frame-guard (?perf overlay, dynamic resolution, job queue), controller (walk / look / touch),
@@ -78,7 +78,7 @@ import { installTimedShot } from './timed-shot.js';
 import { VoiceQueue } from './voice-queue.js';
 import { installNpcAudit } from './npc-audit.js';
 
-export const CORE_VERSION = '1.40.4';
+export const CORE_VERSION = '1.43.2';
 // the mini game library's types (js/mg-library.js LIBRARY; test/story-hooks.test.mjs keeps the two equal): game.json "minigames" naming one of these loads the library
 export const MG_LIB_TYPES = ['pour', 'turn-dials', 'match-mark', 'timing', 'code-drums', 'tune-radio', 'trace-path', 'slide-tiles', 'search-dark', 'rotate-pipes', 'sort-items', 'memory-pairs', 'lock-pick', 'photo-focus', 'rhythm-taps', 'connect-dots', 'balance-scale', 'echo-bells', 'switch-panel', 'rotate-pieces', 'count-shadows', 'spot-difference', 'maze-path', 'cipher-wheel', 'steady-hand', 'pump-gauge', 'order-steps', 'compass-bearing', 'mirror-beam', 'kana-word', 'jug-measure', 'hold-breath', 'layer-board', 'darkroom-develop', 'tape-splice', 'switchboard', 'steam-letter', 'puzzle-box', 'rubbing', 'knot-untangle', 'torn-paper', 'safe-listen', 'footprint-track'];
 const $ = (id) => document.getElementById(id);
@@ -407,18 +407,20 @@ export function createGame(cfg) {
   if (typeof window !== 'undefined') window.__gfVoices = voices;
   if (cfg.mods && cfg.mods.voice) { let vfx = null; const raw = (src, preset, opt = {}) => { unlockAudio(); if (!vfx && audio.ctx) vfx = cfg.mods.voice.createVoiceFx(audio.ctx, { out: audio.master }); return vfx ? vfx.play(src, preset, opt) : null; };
     ctx.playVoice = (src, preset, opt = {}) => voices.request(() => raw(src, preset, opt), { prio: opt.prio, wait: opt.wait, cut: opt.cut, id: String(src).slice(-40) }); }
-  // a spoken line (talk window, timed lines): ctx.voiceLine(src, preset | null, { volume, prio }) -> { stop() }. A preset goes through playVoice (S15);
+  // a spoken line (talk window, timed lines): ctx.voiceLine(src, preset | null, { volume, prio }) -> { stop(), started: Promise<sec | null> }. A preset goes through playVoice (S15);
   // null = a voice in the same room, played clean on the master bus. Fails silently (the subtitle carries the words).
   const rawLine = (src, opt) => {
     const ac = audio.ctx; if (!ac) return null;
-    let node = null, stopped = false, fin; const done = new Promise((r) => (fin = r));
+    // 1.43.0 (未然調書 2026-11-29 #2 「台詞の文字表示を音声に合わせる」): started resolves with the line's length in seconds the moment the sound
+    // really starts (after the fetch and the decode), or null when it never does, so a talk window can show its text along the voice
+    let node = null, stopped = false, fin, sres; const done = new Promise((r) => (fin = r)); const started = new Promise((r) => (sres = r));
     fetch(src).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => {
-      if (stopped) return;
+      if (stopped) return sres(null);
       node = ac.createBufferSource(); node.buffer = buf;
       const gain = ac.createGain(); gain.gain.value = opt.volume ?? 1;
-      node.connect(gain).connect(audio.master || ac.destination); node.onended = () => fin(); node.start();
-    }).catch(() => fin());
-    return { done, stop() { stopped = true; try { node && node.stop(); } catch (e) {} fin(); } };
+      node.connect(gain).connect(audio.master || ac.destination); node.onended = () => fin(); node.start(); sres(buf.duration);
+    }).catch(() => { sres(null); fin(); });
+    return { done, started, stop() { stopped = true; sres(null); try { node && node.stop(); } catch (e) {} fin(); } };
   };
   ctx.voiceLine = (src, preset = null, opt = {}) => {
     unlockAudio();
@@ -1014,11 +1016,15 @@ export function createGame(cfg) {
   const gate = controls.gate || {};
   const GATE = { run: ['走れるようになりました', 'Shift', '［走る］'], crouch: ['しゃがめるようになりました', 'C', '［しゃがむ］'], light: ['懐中電灯が使えるようになりました', 'F', '［灯り］'], hide: ['隠れられるようになりました', '隠れ場所で E', '隠れ場所をタップ'] };
   ctx.controlOpen = (k) => !gate[k] || ctx.levelIndex(gate[k]) <= prog.index;
-  const notYet = () => ui.say(esc(controls.gateText || 'いまは、まだ使えません。先に、いまの目的を進めましょう。'), 3, { urgent: true });
+  // 1.41.2 (出口はこちらです 1.5.0 「[E] 隠れる と出るのに、押すと『まだ使えません』」): the reason is said per control (game.json
+  // controls.gateText: a string for all, or { hide, run, light, crouch }); the hide prompt says it too, without [E] (monster-std.js)
+  const GATE_WHY = { hide: 'まだ、隠れる時ではない。何かに追われたら、ここに隠れられる。' };   // wording-ok: the protagonist's own thought (ui.say band)
+  const gateWhy = ctx.controlWhy = (k) => (controls.gateText && typeof controls.gateText === 'object' ? controls.gateText[k] : typeof controls.gateText === 'string' ? controls.gateText : null) || GATE_WHY[k] || 'いまは、まだ使えません。先に、いまの目的を進めましょう。';
+  const notYet = (k) => ui.say(esc(gateWhy(k)), 3, { urgent: true });
   ctx.controlNotYet = notYet;
   if (gate.run) { const run0 = fp.running.bind(fp); fp.running = () => run0() && ctx.controlOpen('run'); }
-  if (gate.crouch) { const c0 = ctx.setCrouch; ctx.setCrouch = (on) => (on && !ctx.controlOpen('crouch') ? notYet() : c0(on)); }
-  if (gate.light) { const l0 = ctx.setLight; ctx.setLight = (on) => (on && !ctx.controlOpen('light') ? notYet() : l0(on)); }
+  if (gate.crouch) { const c0 = ctx.setCrouch; ctx.setCrouch = (on) => (on && !ctx.controlOpen('crouch') ? notYet('crouch') : c0(on)); }
+  if (gate.light) { const l0 = ctx.setLight; ctx.setLight = (on) => (on && !ctx.controlOpen('light') ? notYet('light') : l0(on)); }
   // 1.17.0: the opened control is shown as a big key card (js/control-help.js), not a toast that passes unread (水無瀬病院 #17 / #22)
   void GATE; installControlHelp(ctx);
 

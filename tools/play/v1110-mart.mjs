@@ -37,7 +37,9 @@ try {
   await shot('02_question');
   await p.eval("(() => { const b = [...document.querySelectorAll('.wm-win button')].find((b) => /裏から忍び込む/.test(b.textContent)); b.click(); return 1; })()");
   await sleep(500); await through(); await sleep(900);
-  const s1 = await sayNow();
+  // the thought band waits for the voice before it (kit 1.43.0): look for the line for up to 10 s, as a player would see it
+  let s1 = '';
+  for (let i = 0; i < 20 && !/南京錠/.test(s1); i++) { s1 = await sayNow(); if (!/南京錠/.test(s1)) { await through(1); await sleep(500); } }
   log('after the choice', s1);
   expect(/フードコート/.test(s1) && /倉庫/.test(s1) && /南京錠/.test(s1), 'a thought names the way: the food court, the storeroom, the padlock');
   await sleep(1200);
