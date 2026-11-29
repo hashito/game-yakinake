@@ -72,13 +72,13 @@ export function installPeople(ext, G) {
     p.hp = s.hp ?? p.hp; p.ok = !!s.ok; p.okDown = !!s.okDown;
     if (s.mode === 'dead') lieDown(p, true);
     else if (s.mode === 'down') { p.mode = 'down'; p.f.anim.play('fear'); }
-    else if (s.mode === 'fight' || s.mode === 'shoot') { p.mode = s.mode; }
+    else if (s.mode === 'fight' || s.mode === 'shoot' || s.mode === 'flee') { p.mode = s.mode; p.fleeT = 0; }   // flee (1.11.0 #15): one running off stays running off
     if (s.at) p.f.root.position.set(s.at[0], p.f.root.position.y, s.at[1]);
     // 1.10.0 #1: out of sight (佐竹 once turned) or not, as the save has it - his station comes back with him
     if (s.hid != null) { p.hidden = !!s.hid; p.f.root.visible = !s.hid; if (s.hid) { if (G.hideStation) G.hideStation(p.P.station); } else if (G.showStation) G.showStation(p.P.station); }
   }
   ext.registerPersist('yk-people', {
-    serialize: () => { const o = { ...saved }; for (const [id, p] of figs) o[id] = { mode: ['dead', 'down', 'fight', 'shoot'].includes(p.mode) ? p.mode : 'stand', hp: p.hp, ok: !!p.ok, okDown: !!p.okDown, hid: !!p.hidden, at: [+p.f.root.position.x.toFixed(2), +p.f.root.position.z.toFixed(2)] }; return o; },
+    serialize: () => { const o = { ...saved }; for (const [id, p] of figs) o[id] = { mode: ['dead', 'down', 'fight', 'shoot', 'flee'].includes(p.mode) ? p.mode : 'stand', hp: p.hp, ok: !!p.ok, okDown: !!p.okDown, hid: !!p.hidden, at: [+p.f.root.position.x.toFixed(2), +p.f.root.position.z.toFixed(2)] }; return o; },
     restore: (s) => {
       saved = s || {};
       for (const p of figs.values()) {
@@ -123,6 +123,13 @@ export function installPeople(ext, G) {
   G.loadedPeople = () => [...figs.keys()];
   G.people = figs;
   G.person = (id) => figs.get(id) || null;
+  // 1.11.0: a person killed outright (the tests of #11 / #10; the same path as a killing shot): laid down if loaded, kept dead in the save if not
+  G.slay = (id) => {
+    if (G.isDead && G.isDead(id)) return false;
+    const p = figs.get(id);
+    if (p) { if (p.mode === 'dead') return false; p.hp = 0; lieDown(p); } else saved[id] = { ...(saved[id] || {}), mode: 'dead', hp: 0 };
+    G.emit('person:killed', { id }); return true;
+  };
   /** a person is somewhere else now (the roof at the end): a room, a point, a yaw; standing */
   G.placePerson = (id, room, x, z, yaw) => {
     const p = figs.get(id); if (!p || !ctx) return;

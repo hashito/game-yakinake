@@ -375,6 +375,11 @@ export function installCombat(ext, G) {
   G.on('hurt', () => { if (G.hp > 0 && !G.dead) setTimeout(() => { if (!grab && !G.dead) openLesson(); else { const w = setInterval(() => { if (!grab || G.dead) { clearInterval(w); if (!G.dead) openLesson(); } }, 200); } }, 500); });
   G.on('healed', () => closeLesson(true));
   G.on('case:change', () => { if (lessonOpen) paintLesson(); });
+  // 1.11.0 #15: the body is part of the save (a resumed game has the hp it had when the log was written)
+  ext.registerPersist('yk-body', {
+    serialize: () => ({ hp: Math.round(G.hp) }),
+    restore: (s) => { G.hp = s && s.hp > 0 ? Math.min(100, s.hp) : 100; lagHp = G.hp; G.dead = false; },
+  });
   ext.on('player:respawn', () => { G.dead = false; G.hp = Math.max(G.hp, 100); grab = null; grabTag.classList.remove('on'); lagHp = 100; hud(); });
   G.grabbed = () => (grab ? { n: grab.n, need: NEED, t: grab.t } : null);
 

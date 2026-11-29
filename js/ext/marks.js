@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { markSight } from '../kit/mark-sight.js';
 
-const KINDS = new Set(['loot', 'doc', 'item']);
+const KINDS = new Set(['loot', 'doc', 'item', 'log']);   // 1.11.0 #14: the 当直日誌 too (a save point is seen from across the room)
 
 export function installMarks(ext, G) {
   let tick = null;

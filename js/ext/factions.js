@@ -10,6 +10,7 @@
 //     stood in are done by force (nothing soft-locks), the others hear of it (rumours), and the roof and the endings know
 //   - there are no children to attack (権藤's daughter is never seen); the blood follows the blood setting
 // The groups and their state (友好 / 警戒 / 敵対) are shown in the pause menu.
+import { PEOPLE } from './people.js';
 export const FACTIONS = {
   hospital: { name: '病院の二人', members: ['chisato', 'genzo'] },
   mart: { name: '丸福マート', members: ['gondo', 'nishina'] },
@@ -65,10 +66,10 @@ export function installFactions(ext, G) {
     }
     if (f === 'mart' && !G.flags['mart:fight']) { flag('mart', 'fight'); flag('mart:fight'); }
     if (!was && ctx) {
-      const live = FACTIONS[f].members.filter((id) => !G.isDead(id)), caller = live.find((id) => ROLE[id] !== 'flee') || live[0];
+      const live = FACTIONS[f].members.filter((id) => !G.isDead(id) && !(o.killed && G.avengerFor && G.avengerFor(id) === o.killed)), caller = live.find((id) => ROLE[id] !== 'flee') || live[0];
       const P = caller && G.person(caller), name = P ? P.P.name : FACTIONS[f].name;
       const call = { mart: '「店長！ こいつ、やる気だ！」', cult: '「お還りさまを守れ！」', alliance: '「撃ってきた！ 森、伏せて！」', hospital: '「やめて！ 先生、どうしたの！」', tower: '「撃つな！ 頼む！」', hayase: '「……本気かよ」' }[f];
-      ctx.ui.toast(`${name}が叫んだ：${call}`);
+      if (P) ctx.ui.toast(`${name}が叫んだ：${call}`);   // 1.11.0: no one left to shout (the other ran off to take revenge): no shout
       setTimeout(() => ctx.ui.toast(`${FACTIONS[f].name}：敵対`), 1800);
       G.emit('faction:change', { f, state: 'hostile' });
     }
@@ -84,12 +85,12 @@ export function installFactions(ext, G) {
   G.on('person:down', ({ id }) => { const f = factionOf(id); if (f && G.flags[`hostile:${f}`]) setTimeout(() => beaten(f), 400); });
   G.on('person:killed', ({ id }) => {
     flag(`dead:${id}`); flag('blood', (G.flags.blood || 0) + 1);
-    const p = G.person(id), name = p ? p.P.name : id;
+    const p = G.person(id), name = p ? p.P.name : ((PEOPLE.find((q) => q.id === id) || {}).name || id);   // 1.11.0: one not loaded now still has a name
     ctx.ui.toast(`${name}さんが、動かなくなった。`);
     setTimeout(() => ctx.ui.say(`${name}さんを、殺した。`, 4, { urgent: true }), 1200);
-    const f = factionOf(id); if (f) { if (!G.flags[`hostile:${f}`]) G.turnHostile(f); setTimeout(() => beaten(f), 500); }
+    const f = factionOf(id); if (f) { if (!G.flags[`hostile:${f}`]) G.turnHostile(f, { killed: id }); setTimeout(() => beaten(f), 500); }
     force(id);
-    G.emit('faction:change', { f, state: G.facState(f) });
+    if (f) G.emit('faction:change', { f, state: G.facState(f) });   // 1.11.0: 佐竹 and 三宅 belong to no group
     ctx.save && ctx.save();
   });
   // what a person stood in is done by force (quietly), with what it would have given

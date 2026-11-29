@@ -1,4 +1,4 @@
-/* game-kit 33762870: js/schema-check.js — edit in game-kit and run tools/kit-sync.js */
+/* game-kit b997ebe4: js/schema-check.js — edit in game-kit and run tools/kit-sync.js */
 // A small JSON Schema checker (no dependencies, no DOM; Node and browser) + the cross-file checks of a game's data.
 // Supported keywords: $ref ("#/$defs/x"), type (string | array), enum, const, required, properties, additionalProperties
 // (bool | schema), items, minItems, maxItems, minLength, maxLength, pattern, minimum, maximum, oneOf, anyOf, uniqueBy (own).
@@ -166,7 +166,7 @@ export function checkGameData(d, opts = {}) {
       for (const p of validateProgression(def)) (/unreachable|circular|not defined|no level unlocks|does not exist/.test(p) ? E : W)(`progression: ${p}`);
       new Progression(def); // must construct
     } catch (e) { E(`progression: ${e.message}`); }
-    for (const l of stages.levels) if (!tasks.some((t) => t.stage === l.id && !t.optional)) W(`level "${l.id}": has no required task`);
+    for (const l of stages.levels) if (!l.now && !tasks.some((t) => t.stage === l.id && !t.optional)) W(`level "${l.id}": has no required task (or a "now" line for its goal: what the player is here for when only optional tasks are open)`);
   }
 
   // endings

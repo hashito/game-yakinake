@@ -33,7 +33,8 @@ export function installBlocks(ext, G) {
   const peopleOf = (id) => {
     if (id === 'R') return G.roofAllies ? [...G.roofAllies()] : [];
     const plan = ctx.data.plan;
-    return PEOPLE.filter((P) => blockOfRoom(homeRoom(P, plan)) === id).map((P) => P.id);
+    // 1.11.0 #10: one who has run off to take revenge waits in a later block (js/ext/revenge.js)
+    return [...new Set([...PEOPLE.filter((P) => blockOfRoom(homeRoom(P, plan)) === id).map((P) => P.id), ...(G.avengersOf ? G.avengersOf(id) : [])])];
   };
   G.blockOfRoom = blockOfRoom; G.patternsOf = patternsOf; G.peopleOf = (id) => peopleOf(id);
   ext.on('game:ready', (c) => {

@@ -1,18 +1,14 @@
 // The story: what each talk, box and choice does; the factions (the mart, the 黎明の会, the station's alliance, the man in the kitchen);
 // the safe rooms (当直日誌 = the save point, 保管箱 = the storage box); the checkpoint snapshot (the case, the dead zombies) a death
 // goes back to; the roof's last stand; and the four endings.
+import { SAFE } from './safe-rooms.js';
 import * as THREE from 'three';
 import { BOXES, RACK } from './loot.js';
 import { ROOF_WAVE } from './spawns.js';
 import { CATALOG } from './case-data.js';
 import { factionOf, TASK_OF, FACTIONS } from './factions.js';
 
-const SAFE = [
-  { room: 'H_TOU', x: 5.2, z: 3.2, y: 0.78, name: '当直室' },
-  { room: 'S_YAMA', x: 51.5, z: 23.0, y: 0.92, name: '山とキャンプの店' },
-  { room: 'P_KYU', x: 98, z: 3.2, y: 0.76, name: '署の休憩室' },
-  { room: 'O_BOSAI', x: 150.5, z: 0.5, y: 0.8, name: '防災センター' },
-];
+// the safe rooms: js/ext/safe-rooms.js (1.11.0)
 
 export function installStory(ext, G) {
   let ctx = null;
@@ -61,13 +57,18 @@ export function installStory(ext, G) {
   // (the case, the tasks, the flags, the dead, the pickups: the kit puts back what was taken since) - after the death card's 再開 button.
   // The log save is kept apart from the running save (which is written all the time). Before the first log: the start of the game.
   // On the roof (the last stand, a phase) a death starts the hold over, as before.
+  // 1.11.0 (2026-11-28 #15 「セーブから再開した時は全ての進捗やアイテムの取得情報や手持ちアイテムなどもセーブ時と同じに」): the log is the whole
+  // snapshot (tasks, flags, doors, case and the weapon in the hand, pickups, loot, people with the dead and the runaways, zombies, holes, the
+  // body's hp: js/ext/combat.js yk-body), tagged v 2 and the game's version (an older log still loads: what it lacks starts fresh)
   const LOGKEY = 'yakinake.logsave.v1';
-  const writeLogSave = () => { if (ctx.testMode) return; const s = ctx.snapshot(); if (!s) return; try { localStorage.setItem(LOGKEY, JSON.stringify({ ...s, v: 1, savedAt: Date.now() })); } catch (e) { /* private mode */ } };
+  const writeLogSave = () => { if (ctx.testMode) return; const s = ctx.snapshot(); if (!s) return; try { localStorage.setItem(LOGKEY, JSON.stringify({ ...s, v: 2, game: (G.manifest && G.manifest.version) || '', savedAt: Date.now() })); } catch (e) { /* private mode */ } };
   const readLogSave = () => { try { return JSON.parse(localStorage.getItem(LOGKEY) || 'null'); } catch (e) { return null; } };
   G.logSave = readLogSave; G.writeLog = () => writeLogSave();
   const snap = () => { G.cp = { case: G.case.snapshot(), killed: [...G.killed], flags: { ...G.flags } }; };
   ext.on('task:done', () => setTimeout(snap, 0));
   ext.on('game:start', ({ resume }) => { setTimeout(() => { if (!resume || !readLogSave()) writeLogSave(); }, 600); });
+  // 1.11.0 #15: a save from before 1.11.0 did not keep the cell door 発電機 opened
+  ext.on('game:start', ({ resume }) => { if (!resume || !ctx.state.tasks.includes('T_GEN')) return; const d = ctx.world.doors && ctx.world.doors.get('D_PRYU'); if (d && !d.isOpen) { d.locked = () => false; if (d.open() && !ctx.state.doors.includes('D_PRYU')) ctx.state.doors.push('D_PRYU'); d.snap && d.snap(); } });
   // 1.10.0 (2026-11-28 #4 「外に出たり大きな事柄の前にはセーブしたほうが良い旨を表示」): before the steps that change everything - out of the
   // hospital into the street, out of the shopping street, into the tower, out onto the roof - a card says what is ahead and that a death goes
   // back to the last 当直日誌, with two buttons: go on, or stop and write the log first (where the nearest one is). Not when the log was
@@ -87,7 +88,10 @@ export function installStory(ext, G) {
         const log = readLogSave(), since = log ? c.state.tasks.filter((t) => !(log.tasks || []).includes(t)).length : c.state.tasks.length;
         if (log && since === 0) return true;
         G.saveNudges.push(task.id);
-        const where = LOGAT[G.blockOfRoom ? G.blockOfRoom(c.state.room) : 'H'] || '安全な部屋';
+        // 1.11.0 #14: the nearest 当直日誌 of this block (several on the street now)
+        const blk = G.blockOfRoom ? G.blockOfRoom(c.state.room) : 'H', cp = c.camera.position;
+        const near = SAFE.filter((q) => (G.blockOfRoom ? G.blockOfRoom(q.room) : 'H') === blk).sort((p1, p2) => Math.hypot(p1.x - cp.x, p1.z - cp.z) - Math.hypot(p2.x - cp.x, p2.z - cp.z))[0];
+        const where = (near && near.name) || LOGAT[blk] || '安全な部屋';
         const v = await choose('', `${line}
 
 先に、当直日誌に書いておくと安心。死んだら、最後に書いた所からやり直しになる（書いてから終えた作業：${since}）。日誌は、${where}にある。`, [{ id: 'go', label: 'このまま進む', primary: true }, { id: 'log', label: `やめて、先に日誌に書く（${where}）` }]);
@@ -176,16 +180,25 @@ export function installStory(ext, G) {
   // the mart: trade / sneak / fight
   ext.registerTask('T_GONDO', { run: async () => {
     await talk('gondo');
+    // 1.11.0 (2026-11-28 #13 「マートでのクエストが分かりづらいのでわかりやすくしてください」): who asks (権藤, the manager), why (his daughter's
+    // wound), what each answer leads to and where - said on the buttons themselves, and once more after the choice (the next place in the
+    // thought band; the STEP card and the map's 次 follow it: T_CULT waits until the way through the mart is open)
     const opts = [
-      { id: 'trade', label: has('ANTIBIO') ? '抗生物質を渡す' : '抗生物質を渡す（持っていない）', primary: has('ANTIBIO'), disabled: !has('ANTIBIO') },
-      { id: 'sneak', label: '断って、奥の搬入口から忍び込む' },
-      { id: 'fight', label: '力ずくで通る' },
+      { id: 'trade', label: has('ANTIBIO') ? '抗生物質を渡す（娘さんの薬。奥の戸を通してくれる）' : '抗生物質を渡す（持っていない。病院の薬品棚にあった）', primary: has('ANTIBIO'), disabled: !has('ANTIBIO') },
+      { id: 'sneak', label: '断って、裏から忍び込む（フードコート → 倉庫の搬入口）' },
+      { id: 'fight', label: '力ずくで通る（権藤さんと仁科さんと戦う）' },
     ];
-    let v = await choose('権藤', '薬を出すか、帰るか。', opts);
+    let v = await choose('権藤', '薬を出すか、帰るか。\n（商店街へ抜けるには、この店の奥の戸を通るしかない）', opts);
     if (v === 'trade' && !has('ANTIBIO')) v = 'sneak';
     if (v === 'trade') { ctx.state.inv.splice(ctx.state.inv.indexOf('ANTIBIO'), 1); await talk('gondo_trade'); flag('mart', 'trade'); flag('mart:open'); }
     else if (v === 'sneak') { await talk('gondo_sneak'); flag('mart', 'sneak'); }
     else { await talk('gondo_fight'); flag('mart', 'fight'); flag('mart:fight'); G.fight(['gondo', 'nishina']); }
+    const NEXT = {
+      trade: '奥の戸が開いた。レジの奥から、商店街へ出られる。その先の公民館へ。',
+      sneak: '裏から行く。大通りの東、ガラスの割れたフードコートから、奥の戸で倉庫へ。搬入口の南京錠を開ければ、商店街に出られる。……仁科くんに頼めば、鍵をくれるかもしれない。',
+      fight: '二人とも降参させれば、奥の戸を開けさせられる。……裏の搬入口（フードコートの奥の倉庫）から抜ける手もある。',
+    };
+    setTimeout(() => { if (ctx && !ctx.state.ended) ctx.ui.say(NEXT[v] || NEXT.sneak, 9); }, 600);
     return true;
   } });
   // 1.4.0 (#5 #14): the back way is through the food court (fallen, smashed open) to the storeroom; 仁科's key opens the padlock at once
@@ -199,7 +212,8 @@ export function installStory(ext, G) {
   });
 
   // the 黎明の会: examine the wife (talk) / pretend to follow / fight
-  ext.registerTask('T_CULT', { run: async () => {
+  // 1.11.0 #13: not before the way through the mart is open (otherwise the STEP card points past a locked door)
+  ext.registerTask('T_CULT', { canStart: () => (G.flags['mart:open'] || ctx.state.tasks.includes('T_MARTLOCK') ? true : 'まだ商店街に出ていない。マートの奥の戸か、裏の搬入口から抜けよう。'), run: async () => {
     await talk('shirasaka');
     const v = await choose('白坂', 'お還りさまを、ともに守ってくださいますか。', [
       { id: 'talk', label: '医者として、奥さんを診る', primary: true },
@@ -226,14 +240,16 @@ export function installStory(ext, G) {
   // the station's alliance
   ext.registerTask('T_KATA', { run: async () => {
     await talk('katagiri');
-    const v = await choose('片桐', '手を組む？', [{ id: 'join', label: '手を組む', primary: true }, { id: 'no', label: '断る（自分でやる）' }, { id: 'rob', label: '武器を向けて、休憩室の物資を奪う' }]);
+    // 1.11.0 #10: a doctor who killed 宮下 or 戸川 is not offered the alliance (片桐 was to pick 宮下 up)
+    const refused = G.allianceRefused && G.allianceRefused();
+    const v = await choose('片桐', refused || '手を組む？', [{ id: 'join', label: refused ? '手を組む（断られた）' : '手を組む', primary: !refused, disabled: !!refused }, { id: 'no', label: '断る（自分でやる）', primary: !!refused }, { id: 'rob', label: '武器を向けて、休憩室の物資を奪う' }]);
     if (v === 'join') flag('alliance', 'joined');
     else if (v === 'rob') { await talk('katagiri_rob'); flag('alliance', 'none'); flag('robbed'); G.turnHostile('alliance', { atk: true }); }
     else { await talk('katagiri_no'); flag('alliance', 'none'); }
     return true;
   } });
   after('T_GEN', () => {
-    const d = ctx.world.doors && ctx.world.doors.get('D_PRYU'); if (d && d.open) { d.locked = () => false; d.open(); }
+    const d = ctx.world.doors && ctx.world.doors.get('D_PRYU'); if (d && d.open) { d.locked = () => false; if (d.open() && !ctx.state.doors.includes('D_PRYU')) ctx.state.doors.push('D_PRYU'); }   // 1.11.0 #15: kept by the save (a resumed game had it shut)
     G.syncZombies(); G.noise(new THREE.Vector3(100, 0, 18), 25);
     setTimeout(() => talk('gen_done'), 200);
   });
@@ -385,9 +401,16 @@ export function installStory(ext, G) {
   ext.on('game:ready', (c) => {
     ctx = c;
     const W = ctx.world;
+    // #13: the 「次：」 line names a task that can start (kit 1.43.1), as the STEP card does - not 白坂 behind the mart's locked back
+    if (c.prog) c.prog.canShow = (g) => { const t = c.data.tasks.find((x) => x.id === g.id); return !t || c.canStart(t) === true; };
     for (const s of SAFE) {
       const R = ctx.data.plan.rooms.find((r) => r.id === s.room), y = W.floorY((R && R.floor) || 0);
       const m = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.05, 0.26), logMat);
+      if (s.stand) {   // 1.11.0: a save point with no desk under it gets a crate (and a collider: kit P / prop-colliders)
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(0.62, s.y, 0.5), new THREE.MeshLambertMaterial({ color: 0x6a5238 }));
+        crate.position.set(s.x, y + s.y / 2, s.z); crate.name = `prop:logstand:${s.room}`; W.group.add(crate);
+        W.colliders.push({ box: new THREE.Box3().setFromObject(crate), off: false });
+      }
       m.position.set(s.x, y + s.y, s.z); m.name = `log:${s.room}`;
       m.userData.interact = { kind: 'log', id: s.room, label: '当直日誌と保管箱' }; m.userData.def = s;
       W.group.add(m); W.interactables.push(m);

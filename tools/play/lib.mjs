@@ -48,7 +48,7 @@ export async function open(o = {}) {
     },
     async start(qa = true) {
       if (o.phone) { await p.goto(base); await p.eval("(localStorage.setItem('gf.portraitOk', '1'), 1)"); }   // held upright on purpose: no turn-sideways notice
-      await p.goto(`${base}?${qa ? 'qa=1' : ''}${o.phone ? '&touch=1' : ''}`);
+      await p.goto(`${base}?${qa ? 'qa=1' : ''}${o.phone ? '&touch=1' : ''}${o.query ? '&' + o.query : ''}`);
       await p.waitFor("window.__game && document.getElementById('start-btn') && !document.getElementById('start-btn').disabled", 120000);
       const r = await p.eval("(() => { const b = document.getElementById('start-btn'); b.scrollIntoView({ block: 'center' }); return JSON.stringify(b.getBoundingClientRect()); })()").then(JSON.parse);
       if (o.phone) await p.tap(r.x + r.width / 2, r.y + r.height / 2); else await p.click(r.x + r.width / 2, r.y + r.height / 2);

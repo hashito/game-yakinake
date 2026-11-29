@@ -18,6 +18,8 @@ import { installImpacts } from './impacts.js';
 import { installMoves } from './moves.js';
 import { installBestiary } from './bestiary.js';
 import { installPlaces } from './places.js';
+import { installSpeakers } from './speakers.js';
+import { installRevenge } from './revenge.js';
 import { LOOT } from './loot.js';
 
 export default function (ext, env = {}) {
@@ -28,6 +30,7 @@ export default function (ext, env = {}) {
     on: (ev, fn) => { (L[ev] = L[ev] || []).push(fn); },
     emit: (ev, e) => { for (const fn of L[ev] || []) { try { fn(e); } catch (err) { console.error('[yakinake]', ev, err); } } },
   };
+  installSpeakers(ext, G);   // 1.11.0 #11: first, so its gate is in place before any module speaks
   installSound(ext, G);
   installCase(ext, G);
   installCombat(ext, G);
@@ -35,6 +38,7 @@ export default function (ext, env = {}) {
   installPeople(ext, G);
   installStory(ext, G);
   installFactions(ext, G);
+  installRevenge(ext, G);   // 1.11.0 #10: after the groups (a killing turns the group first, then the other one runs)
   installBlocks(ext, G);
   installShutter(ext, G);
   installMarks(ext, G);
